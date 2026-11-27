@@ -9,3 +9,6 @@
 - Spectated games are never recorded; practice (solo) games are recognised from the room.
 - Capture-health banner when a game started without being recorded.
 - Event-driven everywhere: no polling timers.
+- Remove a single game (Games tab) or all practice games (Data tab); removed games are not imported again.
+- Capture-problem banner can open a prefilled GitHub issue (nothing is sent by the extension itself).
+- Fix: the live site names the room document `sessionDoc`; both names are now read.

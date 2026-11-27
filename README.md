@@ -28,7 +28,7 @@ Exact definitions: [docs/statistics.md](docs/statistics.md).
 2. Open play.riftatlas.com and play. Results are imported from the site's own history; play order, hands
    and card plays are recorded live while you play.
 
-Spectated games are never recorded (the room announces your role). Practice games (solo rooms where you play both sides) are recognised from the room itself and excluded unless you ask for them.
+Spectated games are never recorded (the room announces your role: only seated players are recorded). Practice games (solo rooms where you play both sides) are recognised from the room itself and excluded unless you ask for them.
 
 Only games recorded with full data (play order known) are kept. Games played before installing have no
 play order, because the site's history does not say who went first and replays expire after a few hours.
