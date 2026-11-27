@@ -9,11 +9,11 @@ $url = "https://github.com/$Repo"
 
 $m = Get-Content manifest.json -Raw | ConvertFrom-Json
 $m | Add-Member -NotePropertyName homepage_url -NotePropertyValue $url -Force
-($m | ConvertTo-Json -Depth 20) | Set-Content manifest.json -Encoding utf8
+[IO.File]::WriteAllText("$PWD\manifest.json", ($m | ConvertTo-Json -Depth 20), (New-Object System.Text.UTF8Encoding($false)))
 $p = Get-Content package.json -Raw | ConvertFrom-Json
 $p | Add-Member -NotePropertyName repository -NotePropertyValue @{ type = 'git'; url = "git+$url.git" } -Force
 $p | Add-Member -NotePropertyName homepage -NotePropertyValue $url -Force
-($p | ConvertTo-Json -Depth 20) | Set-Content package.json -Encoding utf8
+[IO.File]::WriteAllText("$PWD\package.json", ($p | ConvertTo-Json -Depth 20), (New-Object System.Text.UTF8Encoding($false)))
 
 npm test
 if ($LASTEXITCODE -ne 0) { throw 'tests failed' }
