@@ -1,0 +1,62 @@
+# RiftAtlas Stats
+
+Chrome extension (Manifest V3) that tracks your results on [play.riftatlas.com](https://play.riftatlas.com).
+Everything stays in your browser. Open source, unofficial, not affiliated with RiftAtlas or Riot Games.
+
+## What it shows
+
+**Simple view** (the *Stats* button, bottom right): the deck you are about to play, at a glance.
+Win rate with interval, going first vs second, match record, game 1 and comeback rates, best / toughest
+matchups, and the cards that help or hurt when drawn.
+
+**Dashboard** (the *Stats* entry next to "History & Replays"): Overview, Deck, Cards, Matchups, Games, Data.
+
+- **Deck performance**: game and match win rate (95% intervals), on the play / on the draw, Best-of-three
+  breakdown (game 1, post-board, comeback, closeout, your turn-order choice), trend, mulligans, game length.
+- **Card performance** (cards you held, no assumptions about what they did): win rate in hand, not seen,
+  opening hand vs drawn later, by copies seen (0 / 1 / 2 / 3+), boost when drawn with a significance test,
+  and every one of those against a specific opponent legend.
+- **Matchups**: your decks x their legends heatmap, plus the cards your opponents play.
+- **Unfinished games** (opponent left): tied or ahead counts as a win, behind as a loss; marked `~`.
+- Rewinds are filtered out of card plays and draws.
+
+Exact definitions: [docs/statistics.md](docs/statistics.md).
+
+## Install (developer mode)
+
+1. `chrome://extensions` -> enable **Developer mode** -> **Load unpacked** -> select this folder.
+2. Open play.riftatlas.com and play. Results are imported from the site's own history; play order, hands
+   and card plays are recorded live while you play.
+
+Spectated games are never recorded (the room announces your role). Practice games (solo rooms where you play both sides) are recognised from the room itself and excluded unless you ask for them.
+
+Only games recorded with full data (play order known) are kept. Games played before installing have no
+play order, because the site's history does not say who went first and replays expire after a few hours.
+
+## How it works
+
+- `src/hook.js` runs inside the page and only *observes* what the site already does: the live match WebSocket
+  and the `gameHistory:list` / `listBrief` responses. It never reads request bodies, headers, cookies or the
+  login token, and sends nothing anywhere.
+- `src/plays.js` rebuilds plays and hands from committed actions and follows **rewinds** (a rewind undoes the
+  rewinding player's latest action). `src/core.js` joins live data to history results (series id + exact
+  start time); `src/stats.js` computes every statistic; `src/ui/*` is the interface.
+- Protocol notes: [docs/protocol-notes.md](docs/protocol-notes.md).
+
+## Package
+
+```
+npm run pack    # dist/riftatlas-stats-<version>.zip, runtime files only (Chrome Web Store upload)
+```
+
+Privacy: [PRIVACY.md](PRIVACY.md). Licence: MIT.
+
+## Develop
+
+```
+npm test        # logic, analytics, UI render and end-to-end data-path tests (no dependencies)
+npm run dev     # serves dev/preview.html (synthetic data) at http://127.0.0.1:8765/dev/preview.html
+```
+
+`dev/preview.html` loads the real UI files with a mock storage and generated data, so the interface can be
+developed without playing a match.

@@ -1,0 +1,20 @@
+name: Bug report
+description: Something looks wrong in the numbers or the interface
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Extension version
+      placeholder: 0.3.0
+  - type: textarea
+    id: export
+    attributes:
+      label: Data (optional)
+      description: Stats -> Data -> Export CSV contains no card or opponent play data. Remove anything you do not want to share.

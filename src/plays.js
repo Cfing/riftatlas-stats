@@ -1,0 +1,196 @@
+/*
+ * RiftAtlas Stats - card-play tracker (pure functions).
+ *
+ * Rebuilds "who played which card, on which turn" from the committed actions of a
+ * match, honouring rewinds:
+ *   - rewind_last_action by player P undoes P's most recent action (observed: in a full
+ *     captured game all 5 rewinds undid the rewinder's own latest action),
+ *   - forward_last_rewind by P redoes it,
+ *   - a new action by P clears P's redo stack.
+ * The match log itself is NOT trimmed by a rewind (a "rewound" line is added), so the log
+ * cannot be used as-is: plays are derived per action and dropped when that action is undone.
+ *
+ * Runs in the page (hook.js) and in node (tests).
+ */
+(function (root) {
+  'use strict';
+
+  const META = new Set(['rewind_last_action', 'forward_last_rewind', 'respond_rewind_confirmation']);
+
+  const RE_BOARD = /^(.+?) played (.+?) from hand to (.+?)\.$/; // units / gear / etc. straight to the board
+  const RE_SPELL = /^Played (.+?) from hand\.$/; // goes through the chain
+  const RE_TOKEN = /^(.+?) played (.+?) token to (.+?)\.$/;
+  const RE_HIDDEN = /^(.+?) put a hidden card to (.+?)\.$/;
+
+  /** One log entry -> a play, or null. `me` is the viewing player's id. */
+  function parseEntry(e, me) {
+    const t = e && e.text;
+    if (typeof t !== 'string') return null;
+    const by = e.authorPlayerId ? (e.authorPlayerId === me ? 'me' : 'opp') : null;
+    const base = { turn: e.turnNumber == null ? null : e.turnNumber, by };
+    let m;
+    if ((m = RE_TOKEN.exec(t))) return { ...base, how: 'token', card: m[2], to: m[3] };
+    if ((m = RE_BOARD.exec(t))) return { ...base, how: 'board', card: m[2], to: m[3] };
+    if ((m = RE_SPELL.exec(t))) return { ...base, how: 'spell', card: m[1], to: null };
+    if ((m = RE_HIDDEN.exec(t))) return { ...base, how: 'hidden', card: null, to: m[2] };
+    return null;
+  }
+
+  function createTracker(myPlayerId) {
+    const steps = []; // committed actions, oldest first
+    const redo = Object.create(null); // playerId -> undone steps (stack)
+    let rewinds = 0;
+    let unknownActor = 0;
+
+    function actorOf(entries, ops) {
+      for (const e of entries) if (e.authorPlayerId) return e.authorPlayerId;
+      for (const o of ops) if (o.playerId) return o.playerId;
+      return null;
+    }
+
+    /** My hand movements in one commit: cards entering (from the main deck only) and leaving my hand. */
+    function handOps(ops) {
+      const out = [];
+      for (const o of ops) {
+        if (o.playerId !== myPlayerId || o.zone !== 'hand') continue;
+        if (o.op === 'zone_insert') {
+          for (const c of o.cards || []) {
+            if (c && c.source === 'mainDeck' && !c.isPlaceholder && c.id) out.push({ in: true, id: c.id, code: c.cardCode || null, name: c.name || null });
+          }
+        } else if (o.op === 'zone_remove') {
+          for (const id of o.cardIds || []) out.push({ in: false, id });
+        }
+      }
+      return out;
+    }
+
+    /** The site reports my mulligan: which cards refilled the hand and how many I redrew. */
+    function mulliganInfo(ops) {
+      for (const o of ops) {
+        if (o.op !== 'set_room_fields' || !o.fields || !o.fields.mulliganPlaybackByPlayerId) continue;
+        const mine = o.fields.mulliganPlaybackByPlayerId[myPlayerId];
+        if (!mine) continue;
+        return {
+          refill: (mine.draws || []).filter((d) => d.kind === 'refill').map((d) => d.cardId),
+          redraw: typeof mine.redrawCount === 'number' ? mine.redrawCount : null,
+        };
+      }
+      return null;
+    }
+
+    return {
+      /** msg = parsed authoritative_patch_commit message. */
+      commit(msg) {
+        if (!msg || !msg.action || !msg.patch) return;
+        const type = msg.action.type;
+        const ops = msg.patch.operations || [];
+        const entries = [];
+        for (const o of ops) if (o.op === 'log_insert') for (const e of o.entries || []) entries.push(e);
+        const actor = actorOf(entries, ops);
+
+        if (type === 'rewind_last_action') {
+          rewinds++;
+          // Prefer the latest live step when it is the rewinder's (or of unknown origin),
+          // otherwise the rewinder's own latest step.
+          let k = -1;
+          for (let i = steps.length - 1; i >= 0; i--) if (!steps[i].undone) { k = i; break; }
+          if (k >= 0 && steps[k].actor !== actor && steps[k].actor !== null) {
+            k = -1;
+            for (let i = steps.length - 1; i >= 0; i--) if (!steps[i].undone && steps[i].actor === actor) { k = i; break; }
+          }
+          if (k >= 0) { steps[k].undone = true; (redo[actor] = redo[actor] || []).push(steps[k]); }
+          return;
+        }
+        if (type === 'forward_last_rewind') {
+          const s = (redo[actor] || []).pop();
+          if (s) s.undone = false;
+          return;
+        }
+        if (META.has(type)) return;
+
+        if (!actor) unknownActor++;
+        else redo[actor] = [];
+        const turnEntry = entries.find((e) => e.turnNumber != null);
+        steps.push({
+          seq: msg.sequence, actor, type, undone: false,
+          turn: turnEntry ? turnEntry.turnNumber : null,
+          plays: entries.map((e) => parseEntry(e, myPlayerId)).filter(Boolean),
+          hand: handOps(ops),
+          mull: mulliganInfo(ops),
+        });
+      },
+
+      /**
+       * Which of my deck cards I actually held, rewinds removed.
+       *   opening: the hand I kept after the mulligan (cards sent back are NOT counted)
+       *   drawn:   every other card that entered my hand afterwards (draws, searches), first time only
+       * Nothing here assumes what happened to a card after it reached the hand (resolved, countered, ...).
+       * Returns { opening:[[code,name]], drawn:[[code,name,turn]], mulligan:n|null }.
+       */
+      hands() {
+        const live = steps.filter((s) => !s.undone);
+        const refill = new Set();
+        let mulligan = null;
+        for (const s of live) {
+          if (s.mull) { s.mull.refill.forEach((id) => refill.add(id)); if (s.mull.redraw !== null) mulligan = s.mull.redraw; }
+        }
+        const open = new Map(); // instances in the opening hand (initial deal minus returned, plus refills)
+        const drawn = [];
+        const seen = new Set();
+        for (const s of live) {
+          for (const h of s.hand) {
+            if (h.in) {
+              const initial = s.type === 'choose_first_player';
+              const refilled = s.type === 'submit_mulligan' && refill.has(h.id);
+              if (initial || refilled) open.set(h.id, h);
+              else if (!seen.has(h.id)) {
+                seen.add(h.id);
+                // the first-turn draw happens inside the final mulligan commit, which carries no turn number
+                drawn.push({ ...h, turn: s.turn !== null ? s.turn : (s.type === 'submit_mulligan' ? 1 : null) });
+              }
+            } else if (s.type === 'submit_mulligan') open.delete(h.id); // sent back
+          }
+        }
+        return {
+          opening: [...open.values()].map((h) => [h.code, h.name]),
+          drawn: drawn.filter((d) => !open.has(d.id)).map((d) => [d.code, d.name, d.turn]),
+          mulligan,
+        };
+      },
+
+      /** Effective plays (rewound ones removed), compact: [turn, by, how, card, to]. */
+      plays() {
+        const out = [];
+        for (const s of steps) {
+          if (s.undone) continue;
+          for (const p of s.plays) out.push([p.turn, p.by, p.how, p.card, p.to]);
+        }
+        return out;
+      },
+
+      info() {
+        // Joined late (reconnect): the opening deal was never seen, so hands and early plays are incomplete.
+        let turns = 0;
+        for (const s of steps) if (!s.undone && s.turn > turns) turns = s.turn;
+        return { steps: steps.length, rewinds, unknownActor, turns: turns || null, partial: !steps.some((s) => s.type === 'choose_first_player') };
+      },
+    };
+  }
+
+  /** "MainDeck:\n3 Defy [OGN-045]\n..." -> [[code, name, copies], ...] (main deck only). */
+  function parseMainDeck(decklistRaw) {
+    if (typeof decklistRaw !== 'string') return null;
+    const m = /(?:^|\n)MainDeck:\s*\n([\s\S]*?)(?:\n\s*\n|$)/.exec(decklistRaw);
+    if (!m) return null;
+    const out = [];
+    for (const line of m[1].split('\n')) {
+      const x = /^\s*(\d+)\s+(.+?)\s*\[([A-Z0-9-]+[A-Z]?)\]\s*$/.exec(line);
+      if (x) out.push([x[3], x[2], parseInt(x[1], 10)]);
+    }
+    return out.length ? out : null;
+  }
+
+  const api = { createTracker, parseEntry, parseMainDeck };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.RAPlays = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

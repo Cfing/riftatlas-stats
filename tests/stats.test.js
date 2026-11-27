@@ -1,0 +1,164 @@
+// Run with: node tests/stats.test.js  (also run by `npm test`)
+const assert = require('node:assert/strict');
+const A = require('../src/stats.js');
+const C = require('../src/core.js');
+
+let passed = 0;
+const test = (name, fn) => { fn(); passed++; console.log('ok -', name); };
+const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} !~ ${b}`);
+
+const NOW = Date.now();
+const MIN = 60000;
+let n = 0;
+/** Builds a finished game record in the shape core.normalizeGame produces. */
+function G(o) {
+  n++;
+  const base = {
+    id: 'g' + n, seriesId: o.series || 's' + n, gameNumber: o.gameNumber || 1, matchFormat: o.fmt || 'bo3',
+    startedAt: NOW - (1000 - n) * 10 * MIN, endedAt: NOW - (1000 - n) * 10 * MIN + 12 * MIN,
+    status: 'completed', result: o.result, inferred: false, seriesResult: o.seriesResult || null, seriesInProgress: false,
+    myLegend: o.my || 'Nasus', myLegendCode: 'VEN-145', oppLegend: o.opp || 'Sett', oppLegendCode: 'OGN-1', oppName: 'x',
+    myScore: 8, oppScore: 5, practice: false, iWentFirst: o.first === undefined ? true : o.first, iChose: null,
+    plays: o.plays || null, rewinds: o.rewinds || 0, hand: o.hand || null, deck: o.deck || null, turns: o.turns || null,
+  };
+  return base;
+}
+const DECK = [['A-1', 'Alpha', 3], ['B-1', 'Beta', 2], ['C-1', 'Gamma', 1]];
+const hand = (open, drawn, mull = 0) => ({ opening: open.map((x) => ['x', x]), drawn: drawn.map((x) => ['x', x, 3]), mulligan: mull });
+
+test('twoProp / phi: known values', () => {
+  near(A.phi(0), 0.5);
+  near(A.phi(1.96), 0.975, 1e-3);
+  const t = A.twoProp(60, 100, 40, 100);
+  near(t.diff, 0.2);
+  near(t.z, 2.828, 1e-3);
+  near(t.p, 0.0047, 5e-4);
+  assert.equal(A.twoProp(1, 0, 1, 5), null);
+});
+
+test('cardReport: GIH / OH / GD / GNS / copies buckets / IWD on a hand-checked set', () => {
+  // Alpha: 3 copies in deck. 8 games.
+  const games = [
+    G({ result: 'win', hand: hand(['Alpha'], []), deck: DECK }), //          open 1 -> OH, GIH, bucket1
+    G({ result: 'win', hand: hand(['Alpha', 'Alpha'], []), deck: DECK }), //  open 2 -> OH, GIH, bucket2
+    G({ result: 'loss', hand: hand([], ['Alpha']), deck: DECK }), //          drawn 1 -> GD, GIH, bucket1
+    G({ result: 'win', hand: hand([], ['Alpha']), deck: DECK }), //           GD
+    G({ result: 'win', hand: hand(['Alpha'], ['Alpha', 'Alpha']), deck: DECK }), // 3 seen -> bucket3+, OH
+    G({ result: 'loss', hand: hand([], []), deck: DECK }), //                 GNS
+    G({ result: 'loss', hand: hand([], []), deck: DECK }), //                 GNS
+    G({ result: 'win', hand: hand([], []), deck: DECK }), //                  GNS
+  ];
+  const { rows, games: used } = A.cardReport(games);
+  assert.equal(used, 8);
+  const a = rows.find((r) => r.name === 'Alpha');
+  assert.equal(a.n, 8);
+  assert.equal(a.copies, 3);
+  // GIH = games 1-5 -> 4W 1L
+  assert.deepEqual([a.gih.w, a.gih.l], [4, 1]);
+  // OH = games 1,2,5 -> 3W
+  assert.deepEqual([a.oh.w, a.oh.l], [3, 0]);
+  // GD = first copy after the opening hand = games 3,4 -> 1W 1L (OH + GD partition GIH)
+  assert.deepEqual([a.gd.w, a.gd.l], [1, 1]);
+  assert.equal(a.oh.n + a.gd.n, a.gih.n);
+  // GNS = games 6,7,8 -> 1W 2L
+  assert.deepEqual([a.gns.w, a.gns.l], [1, 2]);
+  // IWD = GD wr (0.5) - GNS wr (1/3)
+  near(a.iwd.diff, 0.5 - 1 / 3);
+  assert.equal(a.iwd.significant, false);
+  // copies seen: 0 -> 3 games, 1 -> games 1,3,4, 2 -> game 2, 3+ -> game 5
+  assert.deepEqual(a.byCopies.map((b) => b.n), [3, 3, 1, 1]);
+  near(a.seenPct, 5 / 8);
+  // a card never seen has no GIH and a null IWD
+  const c = rows.find((r) => r.name === 'Gamma');
+  assert.equal(c.gih.n, 0);
+  assert.equal(c.iwd, null);
+});
+
+test('cardReport: only games with BOTH hand and decklist count; opponent filter works', () => {
+  const games = [
+    G({ result: 'win', hand: hand(['Alpha'], []), deck: DECK, opp: 'Sett' }),
+    G({ result: 'loss', hand: hand([], []), deck: DECK, opp: 'Ornn' }),
+    G({ result: 'win', hand: null, deck: DECK }), // no hand -> ignored
+    G({ result: 'win', hand: hand(['Alpha'], []), deck: null }), // no deck -> ignored
+  ];
+  assert.equal(A.cardReport(games).games, 2);
+  assert.equal(A.cardReport(games, { oppLegend: 'Ornn' }).games, 1);
+  const rows = A.cardVsLegend(games, 'Alpha');
+  assert.equal(rows.length, 2);
+  const sett = rows.find((r) => r.legend === 'Sett');
+  assert.deepEqual([sett.gih.w, sett.gih.l, sett.gns.n], [1, 0, 0]);
+});
+
+test('IWD flags a real effect as significant with enough games', () => {
+  const games = [];
+  for (let i = 0; i < 60; i++) games.push(G({ result: i < 42 ? 'win' : 'loss', hand: hand([], ['Beta']), deck: DECK })); // GD 70%
+  for (let i = 0; i < 60; i++) games.push(G({ result: i < 30 ? 'win' : 'loss', hand: hand([], []), deck: DECK })); // GNS 50%
+  const b = A.cardReport(games).rows.find((r) => r.name === 'Beta');
+  near(b.iwd.diff, 0.2);
+  assert.equal(b.iwd.significant, true);
+});
+
+test('deckReport: play/draw, BO3 metrics, mulligans, matchups, trend (hand-built series set)', () => {
+  const g = [
+    G({ series: 'A', gameNumber: 1, result: 'loss', first: false, opp: 'Sett', hand: hand([], [], 0), deck: DECK, seriesResult: 'win' }),
+    G({ series: 'A', gameNumber: 2, result: 'win', first: true, opp: 'Sett', hand: hand([], [], 1), deck: DECK, seriesResult: 'win' }),
+    G({ series: 'A', gameNumber: 3, result: 'win', first: false, opp: 'Sett', hand: hand([], [], 2), deck: DECK, seriesResult: 'win' }),
+    G({ series: 'B', gameNumber: 1, result: 'win', first: true, opp: 'Ornn', hand: hand([], [], 0), deck: DECK, seriesResult: 'win' }),
+    G({ series: 'B', gameNumber: 2, result: 'win', first: false, opp: 'Ornn', hand: hand([], [], 0), deck: DECK, seriesResult: 'win' }),
+    G({ series: 'C', gameNumber: 1, result: 'win', first: true, opp: 'Sett', hand: hand([], [], 0), deck: DECK, seriesResult: 'loss' }),
+    G({ series: 'C', gameNumber: 2, result: 'loss', first: true, opp: 'Sett', hand: hand([], [], 0), deck: DECK, seriesResult: 'loss' }),
+    G({ series: 'C', gameNumber: 3, result: 'loss', first: false, opp: 'Sett', hand: hand([], [], 0), deck: DECK, seriesResult: 'loss' }),
+  ];
+  const r = A.deckReport(g, NOW);
+  assert.deepEqual([r.games.w, r.games.l], [5, 3]);
+  // first=true games: A2 W, B1 W, C1 W, C2 L -> 3-1 ; first=false: A1 L, A3 W, B2 W, C3 L -> 2-2
+  assert.deepEqual([r.first.w, r.first.l, r.second.w, r.second.l], [3, 1, 2, 2]);
+  near(r.delta, 0.75 - 0.5);
+  assert.deepEqual([r.matches.w, r.matches.l], [2, 1]);
+  assert.deepEqual([r.bo3.game1.w, r.bo3.game1.l], [2, 1]); // A1 L, B1 W, C1 W
+  assert.deepEqual([r.bo3.postBoard.w, r.bo3.postBoard.l], [3, 2]);
+  assert.deepEqual([r.bo3.comeback.w, r.bo3.comeback.n], [1, 1]); // A
+  assert.deepEqual([r.bo3.closeout.w, r.bo3.closeout.n], [1, 2]); // B won, C lost
+  // I lost A1 (then went first in A2) and C2 (then went second in C3): 2 choices, 1 "play first"
+  assert.deepEqual([r.bo3.choice.n, r.bo3.choice.playFirst], [2, 1]);
+  // mulligans: 0 -> A1,B1,B2,C1,C2,C3 = 6 games (3W 3L? A1 L, B1 W, B2 W, C1 W, C2 L, C3 L) = 3-3 ; 1 -> A2 W ; 2 -> A3 W
+  assert.deepEqual(r.mulligans.map((m) => [m.w, m.l]), [[3, 3], [1, 0], [1, 0]]);
+  const sett = r.matchups.find((m) => m.legend === 'Sett');
+  assert.equal(sett.all.n, 6);
+  near(sett.share, 6 / 8);
+  assert.equal(r.trend.length, 8);
+  near(r.trend.at(-1).total, 5 / 8);
+  assert.equal(r.form.streak.type, 'loss');
+  assert.equal(r.form.streak.n, 2);
+});
+
+test('opponentCards: seen per game once, ignores tokens/hidden, shows my record', () => {
+  const play = (by, how, card) => [1, by, how, card, null];
+  const games = [
+    G({ result: 'win', opp: 'Vex', plays: [play('opp', 'board', 'Sprite'), play('opp', 'board', 'Sprite'), play('opp', 'token', 'Gold'), play('me', 'board', 'Mine')] }),
+    G({ result: 'loss', opp: 'Vex', plays: [play('opp', 'spell', 'Sprite'), play('opp', 'hidden', null)] }),
+    G({ result: 'win', opp: 'Ornn', plays: [play('opp', 'board', 'Anvil')] }),
+    G({ result: 'win', opp: 'Vex', plays: null }),
+  ];
+  const v = A.opponentCards(games, 'Vex');
+  assert.equal(v.games, 2);
+  const s = v.rows.find((r) => r.name === 'Sprite');
+  assert.equal(s.seen, 2);
+  assert.deepEqual([s.mine.w, s.mine.l], [1, 1]);
+  assert.equal(v.rows.find((r) => r.name === 'Gold'), undefined);
+  assert.equal(A.opponentCards(games).games, 3);
+});
+
+test('matrix and deckTable aggregate by legend', () => {
+  const games = [G({ result: 'win', my: 'A', opp: 'X' }), G({ result: 'loss', my: 'A', opp: 'X' }), G({ result: 'win', my: 'B', opp: 'X' })];
+  const m = A.matrix(games);
+  assert.deepEqual(m.mine.sort(), ['A', 'B']);
+  assert.deepEqual([m.cell('A', 'X').w, m.cell('A', 'X').l], [1, 1]);
+  assert.equal(m.cell('B', 'Z').n, 0);
+  const t = A.deckTable(games);
+  assert.equal(t.length, 2);
+  near(t.find((r) => r.legend === 'A').share, 2 / 3);
+  assert.equal(A.gameLog(games)[0].id, games[2].id); // newest first
+});
+
+console.log(`\n${passed} stats tests passed`);

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RiftAtlas Stats - dev preview (synthetic data)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* A rough imitation of the site lobby, only to judge the overlay in context. */
+  html,body{margin:0;height:100%}
+  body{background:radial-gradient(1200px 600px at 55% 20%,#13243a,#07101c 70%);color:#f2f5f7;font-family:"Bricolage Grotesque","Segoe UI",sans-serif}
+  header{display:flex;align-items:center;justify-content:space-between;padding:14px 60px;border-bottom:1px solid rgba(176,188,206,.14)}
+  header h1{font-size:24px;font-weight:600;margin:0}
+  nav{display:flex;gap:22px}
+  nav button{background:none;border:0;color:#c9d6e4;font:inherit;font-size:14px;cursor:pointer;display:inline-flex;gap:7px;align-items:center}
+  main{padding:40px 60px}
+  .title{font-size:24px;font-weight:700;color:#f5f1e9}
+  .box{margin-top:18px;max-width:560px;color:#8fa7be;line-height:1.5}
+  .find{margin-top:20px;background:#ffe7b7;color:#1d160a;border:0;border-radius:2px;padding:12px 28px;font-weight:600;font-size:15px}
+</style>
+</head>
+<body>
+<header><h1>Lobby</h1><nav><button>History &amp; Replays</button><button>Customize</button></nav></header>
+<main><div class="title">Mordekaiser, Iron Revenant</div>
+  <div class="box">Dev preview with synthetic data. The Stats button (bottom right) opens the simple panel; the nav entry beside "History &amp; Replays" opens the dashboard.</div>
+  <button class="find">Find Random Match</button></main>
+
+<script src="/dev/fixture.js"></script>
+<script>
+  // Mock of the extension's storage layer (content.js) for the preview.
+  const store = { games: RAFixture.build(), live: [], decks: {}, settings: {}, meta: { discarded: 51 } };
+  window.RAStatsStore = {
+    read: async () => JSON.parse(JSON.stringify(store)),
+    saveSettings: async (s) => { store.settings = s; },
+    discardNow: async () => 0,
+    clearAll: async () => {},
+    removeGames: async (ids) => { for (const id of ids) delete store.games[id]; },
+    ackHealth: async () => { store.meta.issues = []; },
+    onChange() {},
+  };
+  window.__store = store;
+</script>
+<script src="/src/core.js"></script>
+<script src="/src/stats.js"></script>
+<script src="/src/ui/base.js"></script>
+<script src="/src/ui/panel.js"></script>
+<script src="/src/ui/dashboard.js"></script>
+<script src="/src/ui/context.js"></script>
+<script src="/src/ui/main.js"></script>
+</body>
+</html>
