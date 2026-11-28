@@ -209,9 +209,8 @@
         <div style="margin-top:14px" class="row wrap"><button class="btn" data-a="export-json">Export JSON</button><button class="btn" data-a="export-csv">Export CSV</button></div>
         <div class="note" style="margin-top:10px">Everything stays in this browser. Nothing is sent anywhere.</div></div>
       <div class="card"><h3>Settings</h3>
-        <label class="row" style="margin:8px 0"><input type="checkbox" data-a="practice" ${d.settings.includePractice ? 'checked' : ''}> Include practice / solo games</label>
         <label class="row" style="margin:8px 0"><input type="checkbox" data-a="keep" ${d.settings.keepIncomplete ? 'checked' : ''}> Keep games without play order (normally dropped)</label>
-        <div style="margin-top:14px" class="row wrap"><button class="btn" data-a="discard">Remove games without play order now</button><button class="btn" data-a="practice">Remove practice games</button><button class="btn danger" data-a="clear">Delete all data</button></div></div>
+        <div style="margin-top:14px" class="row wrap"><button class="btn" data-a="discard">Remove games without play order now</button><button class="btn danger" data-a="clear">Delete all data</button></div></div>
       <div class="card" style="grid-column:1/-1"><h3>Definitions</h3><details class="def" open><summary>What the numbers mean</summary><dl>
         <dt>Win rate</dt><dd>Wins divided by finished games, with a 95% interval (Wilson). Dimmed numbers have fewer than ${U.MIN_N} games.</dd>
         <dt>Unfinished game / match</dt><dd>Opponent left and nobody reported a result: decided by the standing. Tied or ahead = win, behind = loss. Marked with ~.</dd>

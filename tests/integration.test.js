@@ -173,16 +173,55 @@ const first = (room, at, iWentFirst, extra = {}) => ({
     assert.deepEqual(Object.keys(t.mem.games), ['OLD']);
   });
 
-  await test('practice (solo) rooms are flagged; partial (late-joined) card data never pollutes card statistics', async () => {
+  await test('partial (late-joined) card data never pollutes card statistics', async () => {
     const t = boot();
     const g1 = NOW - 30 * MIN;
-    await t.post('first', first('SOLO', g1 + 1000, true, { roomOrigin: 'solo' }));
-    assert.equal(t.mem.live[0].practice, true);
     await t.post('first', first('R1', g1 + 20000, true));
     await t.post('plays', { roomCode: 'R1', at: g1 + MIN, plays: [], info: { turns: 5, partial: true }, hand: { opening: [['OGN-045', 'Defy']], drawn: [], mulligan: 0 }, deck: DECK });
     await t.post('history', { proc: 'gameHistory:listBrief', page: [hist('H1', 1, g1, true)] });
     assert.equal(t.mem.games.H1.iWentFirst, true); // play order is still valid
     assert.equal(t.mem.games.H1.hand, null); // but the hand is incomplete, so it is not used
+  });
+
+  await test('a solo room is ignored for good: nothing stored, and its history entry is skipped (also after a reset)', async () => {
+    const g1 = NOW - 30 * MIN;
+    const soloGame = (id) => hist(id, 1, g1, true, { replay: { gameKey: `SOLO1:${g1}:1:${g1}` } });
+    // data stored by an older version that kept solo games with a flag: purged when the extension starts
+    const t = boot({
+      games: { OLD: { id: 'OLD', roomCode: 'LEGACY', practice: true, result: 'win' }, KEEP: { id: 'KEEP', roomCode: 'R9', result: 'win', iWentFirst: true } },
+      live: [{ roomCode: 'LEGACY', at: g1, practice: true, consumed: 'OLD' }],
+    });
+    await new Promise((r) => setTimeout(r, 30));
+    await t.post('ignore', { roomCode: 'SOLO1' });
+    const hs = g1 - 3600e3;
+    await t.post('first', first('R1', hs + 20000, true));
+    await t.post('started', { roomCode: 'R1', at: hs + 40000, historyStartedAt: hs });
+    await t.post('history', { proc: 'gameHistory:listBrief', page: [soloGame('S1'), hist('H1', 1, hs, true, { replay: { gameKey: `R1:${hs}:1:${hs}` } })] });
+    assert.ok(!t.mem.games.S1, 'the solo game is not imported');
+    assert.ok(t.mem.games.H1, 'a normal game is');
+    assert.equal(t.mem.meta.discarded || 0, 0, 'and it is not counted as a dropped game either');
+    await t.post('ignore', { roomCode: 'SOLO1' }); // the same room announced again changes nothing
+    assert.deepEqual(Object.keys(t.mem.meta.ignored).sort(), ['LEGACY', 'SOLO1']);
+    assert.ok(!t.mem.games.OLD && t.mem.games.KEEP && !t.mem.live.some((l) => l.roomCode === 'LEGACY'), 'legacy practice data is purged, the rest stays');
+    // the ignore list survives "delete all data"
+    await t.ctx.RAStatsStore.clearAll();
+    await t.post('history', { proc: 'gameHistory:listBrief', page: [soloGame('S1')] });
+    assert.ok(!t.mem.games.S1);
+  });
+
+  await test('an opponent hand reveal is kept on the live record, then on the game once the result arrives', async () => {
+    const t = boot();
+    const g1 = NOW - 30 * MIN;
+    await t.post('first', first('R1', g1 + 20000, true));
+    await t.post('started', { roomCode: 'R1', at: g1 + 40000, historyStartedAt: g1 });
+    const reveals = [{ turn: 5, cards: [['OGN-1', 'Pyke, Returned'], ['OGN-2', 'Stupefy']] }];
+    const known = { turn: 5, cards: [['OGN-2', 'Stupefy']], played: ['Pyke, Returned'], hiddenPlays: 0 };
+    await t.post('plays', { roomCode: 'R1', at: g1 + 4 * MIN, plays: [], info: { turns: 6 }, hand: { opening: [], drawn: [], mulligan: 0 }, deck: DECK, reveals, known });
+    assert.deepEqual(t.mem.live[0].known, known); // available to the panel mid-game
+    await t.post('history', { proc: 'gameHistory:listBrief', page: [hist('H1', 1, g1, true)] });
+    assert.deepEqual(t.mem.games.H1.reveals, reveals); // kept with the finished game
+    await t.post('history', { proc: 'gameHistory:listBrief', page: [hist('H1', 1, g1, true)] });
+    assert.deepEqual(t.mem.games.H1.reveals, reveals); // and survives a history reload
   });
 
   await test('a hostile page message is ignored (wrong origin / source)', async () => {

@@ -17,18 +17,26 @@ matchups, and the cards that help or hurt when drawn.
   opening hand vs drawn later, by copies seen (0 / 1 / 2 / 3+), boost when drawn with a significance test,
   and every one of those against a specific opponent legend.
 - **Matchups**: your decks x their legends heatmap, plus the cards your opponents play.
+- **Opponent's hand** (on the board, during a game): if your opponent shows their hand and then hides it, the cards they held are
+  drawn face-up on their hand until they play them or show the hand again.
 - **Unfinished games** (opponent left): tied or ahead counts as a win, behind as a loss; marked `~`.
 - Rewinds are filtered out of card plays and draws.
 
 Exact definitions: [docs/statistics.md](docs/statistics.md).
 
-## Install (developer mode)
+## Install
 
-1. `chrome://extensions` -> enable **Developer mode** -> **Load unpacked** -> select this folder.
-2. Open play.riftatlas.com and play. Results are imported from the site's own history; play order, hands
+**[Download the extension (zip)](https://github.com/Cfing/riftatlas-stats/releases/latest/download/riftatlas-stats.zip)**, the latest release, runtime files only.
+
+1. Unzip it into a folder you will keep (Chrome loads the extension from that folder).
+2. `chrome://extensions` -> enable **Developer mode** -> **Load unpacked** -> select that folder.
+3. Open play.riftatlas.com and play. Results are imported from the site's own history; play order, hands
    and card plays are recorded live while you play.
 
-Spectated games are never recorded (the room announces your role: only seated players are recorded). Practice games (solo rooms where you play both sides) are recognised from the room itself and excluded unless you ask for them.
+To update: download the zip again, replace the files in the same folder, press the extension's reload button on `chrome://extensions`
+and refresh the RiftAtlas tab. Your stored statistics stay. (Developers: `Load unpacked` on a clone of this repository works too.)
+
+Spectated games are never recorded (the room announces your role: only seated players are recorded). Solo rooms (where you play both sides) are recognised from the room itself and ignored completely: nothing is stored for them and the site's history entry for them is skipped.
 
 Only games recorded with full data (play order known) are kept. Games played before installing have no
 play order, because the site's history does not say who went first and replays expire after a few hours.

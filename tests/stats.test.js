@@ -18,7 +18,7 @@ function G(o) {
     startedAt: NOW - (1000 - n) * 10 * MIN, endedAt: NOW - (1000 - n) * 10 * MIN + 12 * MIN,
     status: 'completed', result: o.result, inferred: false, seriesResult: o.seriesResult || null, seriesInProgress: false,
     myLegend: o.my || 'Nasus', myLegendCode: 'VEN-145', oppLegend: o.opp || 'Sett', oppLegendCode: 'OGN-1', oppName: 'x',
-    myScore: 8, oppScore: 5, practice: false, iWentFirst: o.first === undefined ? true : o.first, iChose: null,
+    myScore: 8, oppScore: 5, iWentFirst: o.first === undefined ? true : o.first, iChose: null,
     plays: o.plays || null, rewinds: o.rewinds || 0, hand: o.hand || null, deck: o.deck || null, turns: o.turns || null,
   };
   return base;

@@ -21,6 +21,7 @@
   const RE_SPELL = /^Played (.+?) from hand\.$/; // goes through the chain
   const RE_TOKEN = /^(.+?) played (.+?) token to (.+?)\.$/;
   const RE_HIDDEN = /^(.+?) put a hidden card to (.+?)\.$/;
+  const RE_HIDES = /\bhid their hand\b/;
 
   /** One log entry -> a play, or null. `me` is the viewing player's id. */
   function parseEntry(e, me) {
@@ -78,15 +79,74 @@
       return null;
     }
 
+    /**
+     * Opponent hand reveals and hides in one commit. The site logs "<Name> revealed their hand: ..." and later
+     * "<Name> hid their hand: ..." as log entries with actionType "set_hand_reveal" (card names contain commas, so the
+     * card list in that text is never split). Only the verb before the colon is read, to tell the two apart. The cards
+     * themselves are the full card objects flagged revealedToOpponent that travel with a reveal; without them the
+     * reveal is kept as "happened, cards unknown" rather than guessed from the text. A hide carries no cards: what the
+     * opponent holds is still what the reveal showed.
+     */
+    function revealsIn(entries, ops) {
+      const marks = entries.filter((e) => e.actionType === 'set_hand_reveal' && e.authorPlayerId && e.authorPlayerId !== myPlayerId);
+      if (!marks.length) return [];
+      const cards = [];
+      const seen = new Set();
+      for (const o of ops) {
+        if (o.playerId === myPlayerId) continue;
+        for (const c of o.cards || []) {
+          if (c && c.revealedToOpponent === true && !c.isPlaceholder && c.name && c.id && !seen.has(c.id) && c.ownerPlayerId !== myPlayerId) {
+            seen.add(c.id);
+            cards.push([c.cardCode || null, c.name]);
+          }
+        }
+      }
+      return marks.map((e) => ({
+        kind: RE_HIDES.test(String(e.text || '').split(':')[0]) ? 'hide' : 'reveal',
+        turn: e.turnNumber == null ? null : e.turnNumber,
+        cards: cards.length ? cards : null,
+      }));
+    }
+
+    /**
+     * What the opponent is known to hold: the latest reveal minus the cards they were seen playing from hand since.
+     * faceDown is true once they hid the hand again (until they reveal it anew).
+     */
+    function knownHandOf(live) {
+      let known = null;
+      for (const s of live) {
+        for (const r of s.reveals) {
+          if (r.kind === 'hide') { if (known) known.faceDown = true; continue; }
+          known = { turn: r.turn, cards: r.cards ? r.cards.map((c) => c.slice()) : null, played: [], hiddenPlays: 0, faceDown: false };
+        }
+        if (!known || !known.cards) continue;
+        for (const p of s.plays) {
+          if (p.by !== 'opp') continue;
+          if (p.how === 'hidden') { known.hiddenPlays++; continue; }
+          if (p.how !== 'board' && p.how !== 'spell') continue; // tokens never come from the hand
+          const i = known.cards.findIndex((c) => c[1] === p.card);
+          if (i >= 0) known.played.push(known.cards.splice(i, 1)[0][1]);
+        }
+      }
+      return known;
+    }
+
     return {
-      /** msg = parsed authoritative_patch_commit message. */
+      /** msg = parsed authoritative_patch_commit message. Returns true when the known opponent hand changed. */
       commit(msg) {
-        if (!msg || !msg.action || !msg.patch) return;
+        if (!msg || !msg.action || !msg.patch) return false;
         const type = msg.action.type;
         const ops = msg.patch.operations || [];
         const entries = [];
         for (const o of ops) if (o.op === 'log_insert') for (const e of o.entries || []) entries.push(e);
         const actor = actorOf(entries, ops);
+        // Only after a reveal can an action change what is known about the opponent's hand.
+        const watching = steps.some((s) => s.reveals.length > 0);
+        const before = watching ? JSON.stringify(knownHandOf(steps.filter((s) => !s.undone))) : null;
+        const changed = () => {
+          const live = steps.filter((s) => !s.undone);
+          return (watching || live.some((s) => s.reveals.length > 0)) && JSON.stringify(knownHandOf(live)) !== before;
+        };
 
         if (type === 'rewind_last_action') {
           rewinds++;
@@ -99,14 +159,14 @@
             for (let i = steps.length - 1; i >= 0; i--) if (!steps[i].undone && steps[i].actor === actor) { k = i; break; }
           }
           if (k >= 0) { steps[k].undone = true; (redo[actor] = redo[actor] || []).push(steps[k]); }
-          return;
+          return changed();
         }
         if (type === 'forward_last_rewind') {
           const s = (redo[actor] || []).pop();
           if (s) s.undone = false;
-          return;
+          return changed();
         }
-        if (META.has(type)) return;
+        if (META.has(type)) return false;
 
         if (!actor) unknownActor++;
         else redo[actor] = [];
@@ -117,7 +177,21 @@
           plays: entries.map((e) => parseEntry(e, myPlayerId)).filter(Boolean),
           hand: handOps(ops),
           mull: mulliganInfo(ops),
+          reveals: revealsIn(entries, ops),
         });
+        return changed();
+      },
+
+      /** Opponent hand reveals that were not rewound: [{ turn, cards: [[code, name]] | null }]. */
+      reveals() {
+        const out = [];
+        for (const s of steps) if (!s.undone) for (const r of s.reveals) if (r.kind !== 'hide') out.push({ turn: r.turn, cards: r.cards });
+        return out;
+      },
+
+      /** The opponent's hand as last revealed, minus what they were seen playing since; null when nothing was revealed. */
+      knownHand() {
+        return knownHandOf(steps.filter((s) => !s.undone));
       },
 
       /**

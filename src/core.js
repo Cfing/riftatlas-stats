@@ -72,7 +72,6 @@
       oppName: opp.name || null,
       myScore: typeof me.score === 'number' ? me.score : null,
       oppScore: typeof opp.score === 'number' ? opp.score : null,
-      practice: false, // known from the live match (solo room, you play both sides); see attachLive
       iWentFirst: null, // true | false | null (unknown)
       firstSource: null, // 'live' | null
       iChose: null, // did I pick the turn order (true) or my opponent (false)
@@ -82,6 +81,7 @@
       hand: null, // { opening:[[code,name]], drawn:[[code,name,turn]], mulligan:n } cards I held, rewinds removed
       deck: null, // [[code, name, copies]] main deck as played this game
       turns: null, // last turn number reached
+      reveals: null, // [{ turn, cards: [[code, name]] | null }] times the opponent showed their hand; null = never
     };
   }
 
@@ -90,7 +90,6 @@
     g.iWentFirst = !!l.iWentFirst;
     g.iChose = l.iChose === undefined ? null : l.iChose;
     g.firstSource = 'live';
-    g.practice = !!l.practice;
     if (Array.isArray(l.plays)) {
       g.plays = l.plays;
       g.playsPartial = !!l.playsPartial;
@@ -99,6 +98,7 @@
     if (l.hand) g.hand = l.hand;
     if (l.deck) g.deck = l.deck;
     if (l.turns) g.turns = l.turns;
+    if (l.reveals) g.reveals = l.reveals;
   }
 
   /**
@@ -129,7 +129,6 @@
       if (old) {
         g.iWentFirst = old.iWentFirst;
         g.firstSource = old.firstSource;
-        g.practice = !!old.practice;
         g.iChose = old.iChose;
         g.plays = old.plays === undefined ? null : old.plays;
         g.playsPartial = !!old.playsPartial;
@@ -137,6 +136,7 @@
         g.hand = old.hand || null;
         g.deck = old.deck || null;
         g.turns = old.turns || null;
+        g.reveals = old.reveals || null;
         if (Object.keys(g).every((k) => g[k] === old[k])) continue;
       }
       games[g.id] = g;
@@ -223,8 +223,9 @@
    * counted, they just age out.
    */
   function countWaiting(live, now = Date.now()) {
-    return live.filter((l) => !l.consumed && now - l.at < LIVE_WAITING_MS).length;
+    return live.filter((l) => isWaiting(l, now)).length;
   }
+  const isWaiting = (l, now = Date.now()) => !l.consumed && now - l.at < LIVE_WAITING_MS;
 
   /* ------------------------------------------------------------------ *
    * Statistics
@@ -250,13 +251,12 @@
   const finished = (g) => g.result === 'win' || g.result === 'loss';
 
   /**
-   * opts: { legend, oppLegend, includePractice, since }
+   * opts: { legend, oppLegend, richOnly, since }
    * Everything is game-level unless stated otherwise.
    */
   function filterGames(allGames, opts = {}) {
     return Object.values(allGames).filter((g) => {
       if (!finished(g)) return false;
-      if (g.practice && !opts.includePractice) return false;
       if (opts.richOnly && g.iWentFirst === null) return false;
       if (opts.legend && g.myLegend !== opts.legend) return false;
       if (opts.oppLegend && g.oppLegend !== opts.oppLegend) return false;
@@ -315,7 +315,7 @@
 
   function toCSV(games) {
     const cols = ['id', 'seriesId', 'gameNumber', 'matchFormat', 'startedAt', 'endedAt', 'result',
-      'myLegend', 'oppLegend', 'oppName', 'myScore', 'oppScore', 'iWentFirst', 'iChose', 'practice'];
+      'myLegend', 'oppLegend', 'oppName', 'myScore', 'oppScore', 'iWentFirst', 'iChose'];
     const esc = (v) => {
       if (v === null || v === undefined) return '';
       const s = String(v);
@@ -327,7 +327,7 @@
   }
 
   const api = {
-    normalizeGame, parseGameKey, upsertGames, resolveFirsts, pruneLive, countWaiting, attachLive, discardIncomplete,
+    normalizeGame, parseGameKey, upsertGames, resolveFirsts, pruneLive, countWaiting, isWaiting, attachLive, discardIncomplete,
     wilson, filterGames, byOpponent, groupSeries, matchResult, matchOutcome, rec, toCSV,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

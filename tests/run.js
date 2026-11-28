@@ -27,12 +27,10 @@ const live = (at, roomCode, iWentFirst, myLegend, extra = {}) => ({
 });
 
 /* ------------------------------ tests ------------------------------ */
-test('normalizeGame: result, practice flag, ids', () => {
+test('normalizeGame: result, legend, ids', () => {
   const g = C.normalizeGame(item('g1', 's1', 1, T0, 10 * min, true, 'Nasus', 'Sett'));
   assert.equal(g.result, 'win');
   assert.equal(g.myLegend, 'Nasus');
-  assert.equal(g.practice, false);
-  assert.equal(C.normalizeGame(item('g2', 's2', 1, T0, min, false, 'Nasus', 'Ornn', { oppName: 'Solo' })).practice, false, 'the opponent name says nothing about practice');
   assert.equal(C.parseGameKey('ABCDE:1795454145106:3:1795454186342').roomCode, 'ABCDE');
   assert.equal(C.parseGameKey('-'), null);
   const ip = item('g3', 's3', 1, T0, 0, true, 'Nasus', 'Sett');
@@ -116,17 +114,13 @@ test('unfinished games/matches: tied or ahead = win, behind = loss; running ones
   assert.deepEqual(C.matchOutcome([G('1', 1, true, 5 * 3600e3, true)], now), { result: 'win', inferred: true }); // stale "in progress"
 });
 
-test('join: wrong legend is ignored; a practice (solo) room marks the game as practice', () => {
+test('join: a live record of the wrong legend is ignored', () => {
   const games = {};
   C.upsertGames(games, [item('g1', 's1', 1, T0, 10 * min, true, 'Nasus', 'Sett')]);
   assert.equal(C.resolveFirsts(games, [live(T0 + 6000, 'R2', true, 'Akali')]), 0);
   assert.equal(games.g1.iWentFirst, null);
-  assert.equal(C.resolveFirsts(games, [live(T0 + 5000, 'R1', true, 'Nasus', { practice: true })]), 1);
-  assert.equal(games.g1.practice, true);
-  assert.equal(C.filterGames(games, {}).length, 0);
-  assert.equal(C.filterGames(games, { includePractice: true }).length, 1);
-  C.upsertGames(games, [item('g1', 's1', 1, T0, 10 * min, true, 'Nasus', 'Sett')]);
-  assert.equal(games.g1.practice, true, 'a history refresh keeps the practice flag');
+  assert.equal(C.resolveFirsts(games, [live(T0 + 5000, 'R1', true, 'Nasus')]), 1);
+  assert.equal(games.g1.iWentFirst, true);
 });
 
 test('join: the history gameKey names the live room (exact, ignores clocks and legend text)', () => {
@@ -192,16 +186,15 @@ test('deckReport: first/second split, BO3 metrics, per-opponent, wilson', () => 
   assert.equal(C.wilson(0, 0), null);
 });
 
-test('deck filter excludes practice and other legends; csv escapes', () => {
+test('deck filter selects one legend; csv escapes', () => {
   const games = {};
   C.upsertGames(games, [
     item('p1', 'sP', 1, T0, min, true, 'Nasus', 'Ornn'),
     item('x1', 'sX', 1, T0 + 5 * min, min, true, 'Akali', 'Sett'),
     item('n1', 'sN', 1, T0 + 9 * min, min, true, 'Nasus', 'Sett', { oppName: 'A,"B"' }),
   ]);
-  games.p1.practice = true;
-  assert.equal(C.filterGames(games, { legend: 'Nasus' }).length, 1);
-  assert.equal(C.filterGames(games, { legend: 'Nasus', includePractice: true }).length, 2);
+  assert.equal(C.filterGames(games, { legend: 'Nasus' }).length, 2);
+  assert.equal(C.filterGames(games, { legend: 'Akali' }).length, 1);
   assert.match(C.toCSV(games), /"A,""B"""/);
 });
 
@@ -340,6 +333,104 @@ test('hands: a rewound draw is not counted; non-deck cards and the opponent are 
   assert.equal(h.opening.length, 1);
 });
 
+/* opponent hand reveals (shape taken from a captured game: log entry actionType set_hand_reveal + revealedToOpponent cards) */
+const revealEntry = (author, turn = 5) => ({ ...E(author, 'Bob revealed their hand: Pyke, Returned, Stupefy, Reckless Innovator.', turn), actionType: 'set_hand_reveal', actionKind: 'inspect' });
+const shown = (id, name, code, owner = OP) => ({ id, name, cardCode: code, isPlaceholder: false, revealedToOpponent: true, ownerPlayerId: owner, source: 'mainDeck' });
+const revealCommit = (author, cards) => commit('set_hand_reveal', [revealEntry(author)], [{ op: 'zone_replace', playerId: author, zone: 'hand', cards }]);
+
+test('reveals: the opponent\'s shown cards come from the card objects (names with commas stay whole)', () => {
+  seq = 0;
+  const t = createTracker(ME);
+  t.commit(revealCommit(OP, [shown('a', 'Pyke, Returned', 'OGN-1'), shown('b', 'Stupefy', 'OGN-2'), shown('c', 'Reckless Innovator', 'OGN-3')]));
+  assert.deepEqual(t.reveals(), [{ turn: 5, cards: [['OGN-1', 'Pyke, Returned'], ['OGN-2', 'Stupefy'], ['OGN-3', 'Reckless Innovator']] }]);
+  assert.equal(t.knownHand().cards.length, 3);
+});
+
+test('reveals: a reveal without card objects is recorded as unknown, never guessed from the log text', () => {
+  seq = 0;
+  const t = createTracker(ME);
+  t.commit(commit('set_hand_reveal', [revealEntry(OP)]));
+  assert.deepEqual(t.reveals(), [{ turn: 5, cards: null }]);
+  assert.equal(t.knownHand().cards, null);
+});
+
+test('reveals: my own reveal and placeholders are ignored', () => {
+  seq = 0;
+  const t = createTracker(ME);
+  t.commit(revealCommit(ME, [shown('a', 'Defy', 'OGN-45', ME)]));
+  t.commit(commit('set_hand_reveal', [revealEntry(OP)], [{ op: 'zone_replace', playerId: OP, zone: 'hand', cards: [{ id: 'p', name: null, isPlaceholder: true }] }]));
+  assert.deepEqual(t.reveals(), [{ turn: 5, cards: null }]);
+});
+
+test('reveals: cards the opponent is seen playing leave the known hand; hidden plays are counted, not guessed', () => {
+  seq = 0;
+  const t = createTracker(ME);
+  assert.equal(t.commit(revealCommit(OP, [shown('a', 'Stupefy', 'OGN-2'), shown('b', 'Reckless Innovator', 'OGN-3'), shown('c', 'Reckless Innovator', 'OGN-3')])), true, 'a reveal changes the known hand');
+  assert.equal(t.commit(commit('draw_cards', [E(OP, 'Bob drew 1 card.', 6)])), false, 'an unrelated action does not');
+  assert.equal(t.commit(commit('move_card', [E(OP, 'Bob played Reckless Innovator from hand to base.', 6)])), true);
+  assert.equal(t.commit(commit('move_card', [E(OP, 'Bob played Sprite token to base.', 6)])), false, 'tokens never come from the hand');
+  t.commit(commit('move_card', [E(OP, 'Bob put a hidden card to Academy.', 6)]));
+  const k = t.knownHand();
+  assert.deepEqual(k.cards.map((c) => c[1]).sort(), ['Reckless Innovator', 'Stupefy']);
+  assert.deepEqual(k.played, ['Reckless Innovator']);
+  assert.equal(k.hiddenPlays, 1);
+  // my own plays never touch the opponent's hand
+  t.commit(commit('move_card', [E(ME, 'Alice played Stupefy from hand to base.', 6)]));
+  assert.equal(t.knownHand().cards.length, 2);
+});
+
+test('reveals: a rewind of the reveal (or of a play since) restores the earlier knowledge', () => {
+  seq = 0;
+  const t = createTracker(ME);
+  t.commit(revealCommit(OP, [shown('a', 'Stupefy', 'OGN-2')]));
+  t.commit(commit('move_card', [E(OP, 'Bob played Stupefy from hand to base.', 6)]));
+  assert.equal(t.knownHand().cards.length, 0);
+  assert.equal(t.commit(commit('rewind_last_action', [E(OP, 'Bob rewound to before their last action.')])), true);
+  assert.equal(t.knownHand().cards.length, 1);
+  t.commit(commit('rewind_last_action', [E(OP, 'Bob rewound to before their last action.')]));
+  assert.equal(t.knownHand(), null);
+  assert.deepEqual(t.reveals(), []);
+});
+
+const hideEntry = (author, turn = 6) => ({ ...E(author, 'Bob hid their hand: Pyke, Returned, Stupefy, Reckless Innovator.', turn), actionType: 'set_hand_reveal', actionKind: 'inspect' });
+const hideCommit = (author) => commit('set_hand_reveal', [hideEntry(author)]);
+
+test('hide: the known hand turns face-down, keeps its cards, and a new reveal replaces them', () => {
+  seq = 0;
+  const t = createTracker(ME);
+  t.commit(revealCommit(OP, [shown('a', 'Pyke, Returned', 'OGN-1'), shown('b', 'Stupefy', 'OGN-2')]));
+  assert.equal(t.knownHand().faceDown, false);
+  assert.equal(t.commit(hideCommit(OP)), true, 'hiding changes what can be shown');
+  const k = t.knownHand();
+  assert.equal(k.faceDown, true);
+  assert.deepEqual(k.cards.map((c) => c[1]), ['Pyke, Returned', 'Stupefy'], 'the hide carries no cards: the reveal still says what he holds');
+  assert.equal(t.reveals().length, 1, 'a hide is not a reveal');
+  // cards played while hidden still leave the list
+  t.commit(commit('move_card', [E(OP, 'Bob played Stupefy from hand to base.', 7)]));
+  assert.deepEqual(t.knownHand().cards.map((c) => c[1]), ['Pyke, Returned']);
+  assert.equal(t.knownHand().faceDown, true);
+  // revealing again: face-up, and only the new reveal counts
+  t.commit(revealCommit(OP, [shown('c', 'Void Seeker', 'OGN-9')]));
+  const again = t.knownHand();
+  assert.equal(again.faceDown, false);
+  assert.deepEqual(again.cards, [['OGN-9', 'Void Seeker']]);
+  assert.equal(t.reveals().length, 2);
+});
+
+test('hide: without a reveal there is nothing known; my own hide and a rewound hide change nothing', () => {
+  seq = 0;
+  const t = createTracker(ME);
+  t.commit(hideCommit(OP));
+  assert.equal(t.knownHand(), null, 'joined late: the reveal was never seen');
+  t.commit(revealCommit(OP, [shown('a', 'Stupefy', 'OGN-2')]));
+  t.commit(hideCommit(ME));
+  assert.equal(t.knownHand().faceDown, false, 'my own hide is not his');
+  t.commit(hideCommit(OP));
+  assert.equal(t.knownHand().faceDown, true);
+  t.commit(commit('rewind_last_action', [E(OP, 'Bob rewound to before their last action.')]));
+  assert.equal(t.knownHand().faceDown, false, 'a rewound hide leaves the hand face-up');
+});
+
 test('parseMainDeck reads the main deck section only', () => {
   const raw = 'Legend:\n1 Nasus, Curator of the Sands [VEN-145]\n\nChampion:\n1 Nasus, Ascended [VEN-046]\n\nMainDeck:\n3 Defy [OGN-045]\n2 The Empyrean [RAD-060]\n1 Charm [OGN-043]\n\nBattlefields:\n1 Vilemaw\'s Lair [OGN-295]\n\nSideboard:\n2 Singularity [OGN-105]';
   const d = require('../src/plays.js').parseMainDeck(raw);
@@ -437,6 +528,22 @@ test('hook: emits first-player from patches; spectators record nothing; no emit 
   assert.equal(st.length, 1);
   assert.equal(st[0].payload.historyStartedAt, 1234567);
   assert.equal(st[0].payload.roomCode, 'ABC12');
+  // the opponent shows their hand: sent at once (not only when the game ends), then again only when it changes
+  const plays = () => posted.filter((m) => m.type === 'plays');
+  const before = plays().length;
+  ws.emit({ type: 'authoritative_patch_commit', sequence: 90, action: { type: 'set_hand_reveal' }, patch: { operations: [
+    { op: 'zone_replace', playerId: 'plr_op', zone: 'hand', cards: [{ id: 'k1', name: 'Pyke, Returned', cardCode: 'OGN-1', isPlaceholder: false, revealedToOpponent: true, ownerPlayerId: 'plr_op' }] },
+    { op: 'log_insert', entries: [{ id: 'l1', text: 'Carol revealed their hand: Pyke, Returned.', authorPlayerId: 'plr_op', actionType: 'set_hand_reveal', turnNumber: 3 }] }] } });
+  assert.equal(plays().length, before + 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(plays()[before].payload.known)), { turn: 3, cards: [['OGN-1', 'Pyke, Returned']], played: [], hiddenPlays: 0, faceDown: false });
+  ws.emit({ type: 'authoritative_patch_commit', sequence: 91, action: { type: 'draw_cards' }, patch: { operations: [{ op: 'log_insert', entries: [{ id: 'l2', text: 'Carol drew 1 card.', authorPlayerId: 'plr_op', turnNumber: 4 }] }] } });
+  assert.equal(plays().length, before + 1, 'nothing changed about the known hand');
+  ws.emit({ type: 'authoritative_patch_commit', sequence: 92, action: { type: 'move_card' }, patch: { operations: [{ op: 'log_insert', entries: [{ id: 'l3', text: 'Carol played Pyke, Returned from hand to base.', authorPlayerId: 'plr_op', turnNumber: 4 }] }] } });
+  assert.equal(plays().length, before + 2);
+  assert.equal(plays()[before + 1].payload.known.cards.length, 0);
+  ws.emit({ type: 'authoritative_patch_commit', sequence: 93, action: { type: 'set_hand_reveal' }, patch: { operations: [{ op: 'log_insert', entries: [{ id: 'l4', text: 'Carol hid their hand: Pyke, Returned.', authorPlayerId: 'plr_op', actionType: 'set_hand_reveal', turnNumber: 5 }] }] } });
+  assert.equal(plays().length, before + 3, 'hiding the hand is sent at once');
+  assert.equal(plays()[before + 2].payload.known.faceDown, true);
   // stale firstPlayerId from the previous game while the new one is still in setup => no event
   const ws3 = new WS('wss://realtime.riftatlas-workers.com/parties/match/ABC12?playerId=plr_me&roomCode=ABC12');
   ws3.emit({ type: 'authoritative_snapshot', snapshot: { phase: 'battlefield_pick', firstPlayerId: 'plr_op', players: [] } });
@@ -454,10 +561,18 @@ test('hook: emits first-player from patches; spectators record nothing; no emit 
   wsP.emit(mk(2, 'move_card', [{ id: 'b', text: 'Bob played Gust from hand to base.', authorPlayerId: 'plr_op', turnNumber: 1 }]));
   wsP.emit(mk(3, 'rewind_last_action', [{ id: 'c', text: 'Bob rewound to before their last action.', authorPlayerId: 'plr_op', turnNumber: 1 }]));
   wsP.l.close();
-  const pl = posted.filter((m) => m.type === 'plays');
+  const pl = posted.filter((m) => m.type === 'plays' && m.payload.roomCode === 'PLAY1');
   assert.equal(pl.length, 1);
   assert.equal(JSON.stringify(pl[0].payload.plays), '[[1,"me","board","Defy","base"]]');
   assert.equal(pl[0].payload.info.rewinds, 1);
+  // a solo room (you play both seats) is named once and otherwise produces nothing
+  const nSolo = posted.length;
+  const wsO = new WS('wss://realtime.riftatlas-workers.com/parties/match/SOLO1?playerId=plr_me&roomCode=SOLO1');
+  wsO.emit({ type: 'room_shell_sync', sessionDoc: { roomCode: 'SOLO1', roomOrigin: 'solo', roomMode: 'single_player', viewer: { role: 'player', playerId: 'plr_me' }, selfPlayer: { id: 'plr_me', decklistRaw: deck } } });
+  wsO.emit({ type: 'authoritative_snapshot', snapshot: { phase: 'in_game', firstPlayerId: 'plr_me', players: [{ id: 'plr_me', name: 'Alice', decklistRaw: deck }, { id: 'plr_x', name: 'Alice' }] } });
+  wsO.emit({ type: 'authoritative_patch_commit', sequence: 1, action: { type: 'move_card' }, patch: { operations: [{ op: 'set_room_fields', fields: { phase: 'in_game', gameHistoryStartedAt: 99 } }, { op: 'log_insert', entries: [{ id: 'z', text: 'Alice played Defy from hand to base.', authorPlayerId: 'plr_me', turnNumber: 1 }] }] } });
+  wsO.l.close();
+  assert.deepEqual(posted.slice(nSolo).map((m) => m.type + ':' + m.payload.roomCode), ['ignore:SOLO1']);
   // a spectator of someone else's game records nothing, even though the room runs the full flow
   const firstsBefore = posted.filter((m) => m.type === 'first').length;
   const wsS = new WS('wss://realtime.riftatlas-workers.com/parties/match/SPEC1?playerId=plr_spec&roomCode=SPEC1');
@@ -467,7 +582,8 @@ test('hook: emits first-player from patches; spectators record nothing; no emit 
   wsS.emit(mk(1, 'move_card', [{ id: 'z', text: 'A played Defy from hand to base.', authorPlayerId: 'plr_a', turnNumber: 1 }]));
   wsS.l.close();
   assert.equal(posted.filter((m) => m.type === 'first').length, firstsBefore);
-  assert.equal(posted.filter((m) => m.type === 'plays').length, 1, 'only the player connection flushed plays');
+  assert.ok(posted.filter((m) => m.type === 'plays').every((m) => m.payload.roomCode !== 'SPEC1'), 'a spectator connection never flushes plays');
+  assert.equal(posted.filter((m) => m.type === 'plays' && m.payload.roomCode === 'PLAY1').length, 1, 'the player connection flushed its plays once');
   assert.equal(posted.filter((m) => m.type === 'started').length, 1);
   // health: a seated player whose game starts without anything recorded is reported, once; a spectator is not
   const wsH = new WS('wss://realtime.riftatlas-workers.com/parties/match/HEALTH1?playerId=plr_me&roomCode=HEALTH1');

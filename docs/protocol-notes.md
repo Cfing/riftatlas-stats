@@ -15,7 +15,7 @@ RiftAtlas can change any of it. Nothing here comes from private documentation.
 ### Who is in the room
 - `room_shell_sync.sessionDoc.viewer = { role, playerId }` (role is `"player"` for a seated player; verified live) announces the viewer's role (the client's own `join_game` sends
   `viewerRole: "player"`). Spectators get another role and are never recorded; if the role is missing, owning a seat decides.
-- `roomOrigin: "solo"` / `roomMode: "single_player"` = a solo room where you play both sides (practice). That is how practice games are known.
+- `roomOrigin: "solo"` / `roomMode: "single_player"` = a solo room where you play both sides. The hook recognises it from these fields, records nothing for it and tells the extension the room code once so the history entry for that game (its `replay.gameKey` starts with the room code) is skipped.
 
 ### Game setup order
 1. `select_battlefield`, then `phase: initiative_roll` (game 1: d20 roll, `roll_initiative`).
@@ -39,6 +39,15 @@ RiftAtlas can change any of it. Nothing here comes from private documentation.
 - Plays are readable for both players (played cards become public): `"<Name> played <Card> from hand to <zone>."`
   (board), `"Played <Card> from hand."` (spell, via the chain), `"<Name> played <Token> token to <zone>."`,
   `"<Name> put a hidden card to <zone>."` (card unknown). The opponent's unplayed hand is hidden.
+- **Hand reveals and hides** (replay export and a live game, Nov 2026): an action of type `set_hand_reveal` writes a log entry
+  with `actionKind: "inspect"`, `actionType: "set_hand_reveal"` and text `"<Name> revealed their hand: A, B, C."`. Hiding it
+  again writes the same kind of entry, `"<Name> hid their hand: A, B, C."` (seen in the live match log: "Revealed their hand"
+  on one turn, "Hid their hand" two turns later). Names can contain commas ("Pyke, Returned"), so the card list in the
+  sentence cannot be split reliably; only the verb before the colon is read. In the replay's state the revealed cards are
+  full card objects (`name`, `cardCode`, `ownerPlayerId`, `revealedToOpponent: true`) and the player carries
+  `handRevealToOpponent`. Per-card `set_card_hidden` ("<Name> revealed X on the board.") and the local "Hide/Reveal all hand
+  cards" eye are different things (the latter sends nothing). **Unverified live:** that the card objects arrive with the
+  reveal commit; `src/plays.js` therefore records a reveal without them as "cards unknown" and the overlay then shows nothing.
 - `log_remove` is **not** undo: it trims the oldest log lines as new ones arrive.
 - `rewind_last_action` adds a "... rewound to before their last action." line and reverts state; the undone action's
   log lines stay. In the captured game all 5 rewinds undid the rewinder's own latest action (which was also the
@@ -69,3 +78,9 @@ RiftAtlas can change any of it. Nothing here comes from private documentation.
 Exact: every history item carries `replay.gameKey = "<roomCode>:<seriesStartedAt>:<gameNumber>:<startedAt>"`, and the room code is
 the live room. Otherwise `seriesId` (same in room and history) + `gameHistoryStartedAt` == `startedAt` (exact). If those are missing
 (older capture, reconnect) it falls back to: same legend + start-time window, closest first.
+
+## The board (DOM, used by the opponent overlay)
+- The opponent's hand is `[data-zone-owner="opponent"][data-drop-zone-root="hand"]`; its cards are `.handFanSlot` elements
+  (fanned with a transform), each holding one image. A face-down card shows a cosmetic back (`/cosmetics/...`), a face-up
+  card shows `/riftbound/cards/...`. The opponent's side is turned 180 degrees (`[data-player-layer]` has `rotate: 180deg`).
+- The match log's card chips are `button[aria-label="<Name> card preview"]` with the card image inside; the overlay reuses that art.

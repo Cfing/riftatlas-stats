@@ -12,7 +12,7 @@
     mode: 'closed', // closed | panel | dash
     tab: 'overview', deck: null, panelDeck: null, opp: null, period: 'all',
     cardSort: { k: 'iwd', dir: -1 }, cardMin: 5, openCard: null, oppCardLegend: null, page: 1,
-    confirm: null, // pending destructive action: 'discard' | 'clear' | 'practice' | 'remove'
+    confirm: null, // pending destructive action: 'discard' | 'clear' | 'remove'
     confirmId: null, // the game a 'remove' confirmation is about
   };
   const state = { data: null, detected: null, sig: '' };
@@ -50,7 +50,6 @@
 
   const CONFIRM = {
     discard: ['Remove games without play order?', 'Every finished game that has no play-order data is removed from this browser. The site’s history can bring them back, but they are dropped again unless "Keep games without play order" is ticked.', 'Remove games'],
-    practice: ['Remove practice games?', 'Every solo (practice) game is removed from this browser, including the ones hidden by the "Include practice" setting. They will not be imported again.', 'Remove practice games'],
     remove: ['Remove this game?', 'The game is removed from your statistics in this browser. It will not be imported again. The site keeps its own history.', 'Remove game'],
     clear: ['Delete all stored data?', 'Every game, card record and setting kept by this extension in this browser is deleted. This cannot be undone.', 'Delete everything'],
   };
@@ -114,7 +113,6 @@
     'export-csv'() { download('riftatlas-stats.csv', C.toCSV(state.data.games), 'text/csv'); },
     discard() { ui.confirm = 'discard'; render(); },
     clear() { ui.confirm = 'clear'; render(); },
-    practice() { ui.confirm = 'practice'; render(); },
     'remove-game'(el) { ui.confirm = 'remove'; ui.confirmId = el.dataset.v; render(); },
     'confirm-no'() { ui.confirm = null; render(); },
     async 'confirm-yes'() {
@@ -122,7 +120,6 @@
       ui.confirm = null;
       if (what === 'discard') await S.discardNow();
       else if (what === 'clear') await S.clearAll();
-      else if (what === 'practice') await S.removeGames(Object.values(state.data.games).filter((g) => g.practice).map((g) => g.id));
       else if (what === 'remove' && ui.confirmId) await S.removeGames([ui.confirmId]);
       ui.confirmId = null;
       render();
@@ -134,7 +131,6 @@
     opp(el) { ui.opp = el.value === '*' ? null : el.value; ui.page = 1; render(); },
     cardmin(el) { ui.cardMin = parseInt(el.value, 10) || 1; render(); },
     oppcards(el) { ui.oppCardLegend = el.value; render(); },
-    practice(el) { setSetting('includePractice', el.checked); },
     keep(el) { setSetting('keepIncomplete', el.checked); },
   };
 
@@ -198,6 +194,7 @@
   function onRoute() {
     if (location.pathname === lastPath) return;
     lastPath = location.pathname;
+    if (root.RAOverlay) root.RAOverlay.sync(); // leaving a game removes the opponent overlay
     if (inGame()) {
       ui.mode = 'closed'; app.innerHTML = '';
       if (navObserver) { navObserver.disconnect(); navObserver = null; }

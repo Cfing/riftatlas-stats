@@ -38,8 +38,7 @@
         roomCode: p.roomCode, at: p.at, firstPlayerId: p.firstPlayerId,
         iWentFirst: !!p.iWentFirst, iChose: p.iChose, myLegend: p.myLegend,
         oppName: p.oppName, historyStartedAt: p.historyStartedAt || null, seriesId: p.seriesId || null,
-        roomOrigin: p.roomOrigin, matchFormat: p.matchFormat,
-        practice: p.roomOrigin === 'solo' || p.roomMode === 'single_player', // solo room: you play both sides
+        matchFormat: p.matchFormat,
         recovered: !!p.recovered, consumed: null,
       };
       // A game has its own room, so a second live "first player" in the same room within a minute is a
@@ -73,6 +72,8 @@
       l.turns = (p.info && p.info.turns) || null;
       l.hand = p.hand && !(p.info && p.info.partial) ? p.hand : null;
       l.deck = Array.isArray(p.deck) ? p.deck : null;
+      l.reveals = Array.isArray(p.reveals) && p.reveals.length ? p.reveals : null;
+      l.known = p.known || null;
       const g = l.consumed && s.games[l.consumed];
       if (g) C.attachLive(g, l);
     });
@@ -102,6 +103,45 @@
     });
   }
 
+  // Solo rooms (you play both seats) are not games against anyone: the hook names them once and they are skipped for good,
+  // including the history entry the site adds for them later.
+  const IGNORED_MAX = 1000;
+  function onIgnore(p) {
+    return update(['games', 'live', 'meta'], (s) => {
+      const code = p && typeof p.roomCode === 'string' ? p.roomCode : '';
+      if (!code) return false;
+      s.meta.ignored = s.meta.ignored || {};
+      if (s.meta.ignored[code]) return false;
+      s.meta.ignored[code] = 1;
+      const all = Object.keys(s.meta.ignored);
+      for (const k of all.slice(0, Math.max(0, all.length - IGNORED_MAX))) delete s.meta.ignored[k];
+      purgeRoom(s, code);
+    });
+  }
+
+  /** Forgets everything stored for one room. */
+  function purgeRoom(s, code) {
+    s.live = s.live.filter((l) => l.roomCode !== code);
+    for (const id of Object.keys(s.games)) if (roomOf(s.games[id]) === code) delete s.games[id];
+  }
+  const roomOf = (g) => (g && g.roomCode) || null;
+
+  // Versions before 0.4 stored solo games with a `practice` flag. Remove them once and remember their rooms.
+  function purgeLegacyPractice() {
+    return update(['games', 'live', 'meta'], (s) => {
+      const rooms = new Set();
+      for (const l of s.live) if (l.practice && l.roomCode) rooms.add(l.roomCode);
+      for (const g of Object.values(s.games)) if (g.practice && g.roomCode) rooms.add(g.roomCode);
+      const legacyGames = Object.keys(s.games).filter((id) => s.games[id].practice);
+      if (!rooms.size && !legacyGames.length && !s.live.some((l) => l.practice)) return false;
+      s.meta.ignored = s.meta.ignored || {};
+      for (const code of rooms) { s.meta.ignored[code] = 1; purgeRoom(s, code); }
+      for (const id of legacyGames) delete s.games[id]; // those without a room code on record
+      s.live = s.live.filter((l) => !l.practice);
+    });
+  }
+  purgeLegacyPractice();
+
   const DROPPED_MAX = 5000;
   function rememberDropped(meta, ids) {
     meta.dropped = meta.dropped || {};
@@ -123,7 +163,12 @@
     return update(['games', 'live', 'meta'], (s) => {
       s.meta.dropped = s.meta.dropped || {};
       // Games already dropped for lack of play order are not imported again (and so not counted again).
-      const items = (Array.isArray(p.page) ? p.page : []).filter((it) => it && !s.meta.dropped[it.id]);
+      const ignored = s.meta.ignored || {};
+      const items = (Array.isArray(p.page) ? p.page : []).filter((it) => {
+        if (!it || s.meta.dropped[it.id]) return false;
+        const key = C.parseGameKey(it.replay && it.replay.gameKey);
+        return !(key && ignored[key.roomCode]);
+      });
       C.upsertGames(s.games, items);
       C.resolveFirsts(s.games, s.live);
       // Only games with full data are kept (play order known). Finished games that never got it are dropped.
@@ -137,11 +182,14 @@
     if (ev.source !== window || ev.origin !== location.origin) return;
     const m = ev.data;
     if (!m || m.source !== SRC) return;
-    if (m.type === 'first') onFirst(m.payload);
-    else if (m.type === 'plays') onPlays(m.payload);
+    // The opponent overlay is fed straight from the page's events (it is about this game, not about stored history).
+    const overlay = globalThis.RAOverlay;
+    if (m.type === 'first') { if (overlay) overlay.reset(); onFirst(m.payload); }
+    else if (m.type === 'plays') { onPlays(m.payload); if (overlay && m.payload) overlay.set(m.payload.roomCode, m.payload.known); }
     else if (m.type === 'started') onStarted(m.payload);
     else if (m.type === 'decks') onDecks(m.payload);
     else if (m.type === 'health') onHealth(m.payload);
+    else if (m.type === 'ignore') onIgnore(m.payload);
     else if (m.type === 'history') onHistory(m.payload);
   });
 
@@ -178,7 +226,8 @@
       await update(['meta'], (s) => { s.meta.issues = []; });
     },
     async clearAll() {
-      await update(['games', 'live', 'meta'], (s) => { s.games = {}; s.live = []; s.meta = { discarded: 0 }; });
+      // the list of ignored (solo) rooms is kept: those games must not come back from the site's history
+      await update(['games', 'live', 'meta'], (s) => { s.games = {}; s.live = []; s.meta = { discarded: 0, ignored: s.meta.ignored || {} }; });
     },
     onChange(cb) {
       chrome.storage.onChanged.addListener((_c, area) => { if (area === 'local') cb(); });

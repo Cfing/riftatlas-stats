@@ -10,7 +10,7 @@ beyond what the match data states. All rates carry a **Wilson 95% interval**; sm
 - **Unfinished** (opponent left, nobody reported a result): decided by the standing when it stopped.
   **Tied or ahead = win, behind = loss.** Game level: board score. Match level: games won. These are marked `inferred`.
   A game or match still being played is left open. "Abandoned" = nothing for 3 hours.
-- **Practice / solo** games are excluded unless enabled.
+- **Solo rooms** (you play both seats) are never recorded.
 - **Mirror matches** (same legend) are included; the matchup table shows them as their own row.
 
 ## Deck = legend

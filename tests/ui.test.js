@@ -77,12 +77,9 @@ test('degenerate data: nothing, one game, no card data, no play order', () => {
   assert.equal(ctxFor(noOrder, UI()).base.length, 0);
 });
 
-test('inferred (unfinished) games are marked, practice excluded by default', () => {
+test('inferred (unfinished) games are marked', () => {
   const log = U.renderDashBody(ctxFor(games, UI({ tab: 'games' })));
   assert.match(log, /Win ~|Loss ~/);
-  const practice = { ...games, pr: { ...Object.values(games)[0], id: 'pr', practice: true } };
-  assert.equal(ctxFor(practice, UI()).base.length, Object.keys(games).length);
-  assert.equal(ctxFor(practice, UI(), { includePractice: true }).base.length, Object.keys(games).length + 1);
 });
 
 test('html escaping: a hostile legend / card name cannot inject markup', () => {
@@ -118,13 +115,6 @@ test('context: lists keep their identity between renders and change with data or
   assert.equal(a.base, b.base);
   assert.notEqual(Ctx.buildContext({ ...data }, ui, null, memo).base, a.base, 'new stored data rebuilds');
   assert.notEqual(Ctx.buildContext(data, UI({ tab: 'deck', period: '7' }), null, memo).base, a.base, 'a new period rebuilds');
-});
-
-test('context: practice games are excluded unless asked for', () => {
-  const g0 = Object.values(games)[0];
-  const withPractice = { ...games, pr: { ...g0, id: 'pr', practice: true } };
-  assert.equal(ctxFor(withPractice, UI()).base.length, Object.keys(games).length);
-  assert.equal(ctxFor(withPractice, UI(), { includePractice: true }).base.length, Object.keys(games).length + 1);
 });
 
 test('activeDeckLegend reads the lobby selection through the saved-deck list', () => {

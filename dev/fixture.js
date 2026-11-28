@@ -82,7 +82,7 @@
           id: 'g' + id, seriesId, gameNumber: gn, matchFormat: 'bo3', gameVariant: 'duel', startedAt: Math.round(started), endedAt: Math.round(started + dur),
           status: 'completed', result, inferred: false, seriesResult: null, seriesInProgress: false,
           myLegend: my.legend, myLegendCode: LEGENDS[my.legend], oppLegend: opp, oppLegendCode: LEGENDS[opp], oppName: 'player' + (m % 17),
-          myScore: result === 'win' ? 8 : Math.floor(rnd() * 7), oppScore: result === 'loss' ? 8 : Math.floor(rnd() * 7), practice: false,
+          myScore: result === 'win' ? 8 : Math.floor(rnd() * 7), oppScore: result === 'loss' ? 8 : Math.floor(rnd() * 7),
           iWentFirst: first, firstSource: 'live', iChose: gn === 1 ? null : last === 'loss', turns,
           plays: [], playsPartial: false, rewinds: rnd() < 0.3 ? 1 + Math.floor(rnd() * 2) : 0,
           hand: { opening: opening.map((c) => [c[0], c[1]]), drawn, mulligan: mull }, deck,

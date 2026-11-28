@@ -31,11 +31,11 @@
     const A = C.analytics;
     const s = data.settings || {};
     const since = ui.period === 'all' ? 0 : now - (ui.period === '7' ? 7 : 30) * DAY;
-    const key = [ui.period, !!s.includePractice, !!s.keepIncomplete].join('|');
+    const key = [ui.period, !!s.keepIncomplete].join('|');
     if (memo.data !== data || memo.key !== key) {
       Object.assign(memo, {
         data, key, lists: new Map(),
-        base: C.filterGames(data.games, { includePractice: !!s.includePractice, richOnly: !s.keepIncomplete, since }),
+        base: C.filterGames(data.games, { richOnly: !s.keepIncomplete, since }),
       });
       memo.decks = A.deckTable(memo.base);
     }

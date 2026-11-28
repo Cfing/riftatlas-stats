@@ -62,6 +62,7 @@
       roomCode: u.searchParams.get('roomCode') || u.pathname.split('/').pop(),
       myId: u.searchParams.get('playerId'),
       healthChecked: false,
+      soloNoted: false,
       recorded: false, // a first-player event was actually sent for this connection
       seated: false, // selfPlayer in the room document is me
       viewerRole: null, // announced by the room ('player', or a spectator role); only seated players are recorded
@@ -77,9 +78,19 @@
     };
   }
 
-  /** Spectators (and anything not announced as a seated player) never produce data. */
+  /** A solo room: you play both seats, there is no opponent. Never recorded. */
+  const isSolo = (st) => st.f.roomOrigin === 'solo' || st.f.roomMode === 'single_player';
+
+  /** Spectators, solo rooms and anything not announced as a seated player never produce data. */
   // The room announces the viewer's role; if it ever stops doing so, owning a seat (selfPlayer) decides.
-  const isPlayer = (st) => (st.viewerRole ? st.viewerRole === 'player' : st.seated);
+  const isPlayer = (st) => !isSolo(st) && (st.viewerRole ? st.viewerRole === 'player' : st.seated);
+
+  /** Tells the extension once that this room is to be ignored, so the matching history entry is skipped too. */
+  function noteSolo(st) {
+    if (st.soloNoted || !isSolo(st)) return;
+    st.soloNoted = true;
+    post('ignore', { roomCode: st.roomCode });
+  }
 
   /** Sends the current play list (rewinds already removed). Cheap, a few KB. */
   function flushPlays(st) {
@@ -90,6 +101,8 @@
       plays: st.tracker.plays(), info: st.tracker.info(),
       hand: st.tracker.hands(), // cards I held: opening (after mulligan) + drawn, rewinds removed
       deck: RAPlays.parseMainDeck(st.deckRaw), // [[code, name, copies]] as played this game
+      reveals: st.tracker.reveals(), // times the opponent showed their hand
+      known: st.tracker.knownHand(), // what that leaves them holding, as far as is known
     });
   }
 
@@ -136,8 +149,6 @@
       // Only trustworthy on a mid-game reconnect; for a live choice it is announced later ('started').
       historyStartedAt: source === 'snapshot' && st.f.phase === 'in_game' && typeof st.f.gameHistoryStartedAt === 'number'
         ? st.f.gameHistoryStartedAt : null,
-      roomOrigin: st.f.roomOrigin || null,
-      roomMode: st.f.roomMode || null,
       matchFormat: st.f.matchFormat || null,
       recovered: source === 'snapshot',
     });
@@ -148,7 +159,7 @@
    * Surfaced to the user instead of failing silently. Spectators are not an error.
    */
   function checkHealth(st) {
-    if (st.healthChecked || st.f.phase !== 'in_game' || st.recorded) return;
+    if (st.healthChecked || st.f.phase !== 'in_game' || st.recorded || isSolo(st)) return;
     if (st.viewerRole && st.viewerRole !== 'player') return;
     st.healthChecked = true;
     post('health', { roomCode: st.roomCode, at: Date.now(), reason: isPlayer(st) ? 'no-first-player' : 'role-unknown', role: st.viewerRole, seated: st.seated, phase: st.f.phase || null });
@@ -159,6 +170,7 @@
       case 'room_shell_sync': {
         const d = msg.sessionDoc || msg.sessDoc || {}; // the live site calls it sessionDoc (sessDoc: older shape)
         mergeScalars(st.f, d);
+        noteSolo(st);
         if (d.viewer && typeof d.viewer.role === 'string') st.viewerRole = d.viewer.role;
         takePlayers(st, [d.selfPlayer].concat(d.publicPlayers || []));
         break;
@@ -166,6 +178,7 @@
       case 'authoritative_snapshot': {
         const s = msg.snapshot || {};
         mergeScalars(st.f, s);
+        noteSolo(st);
         takePlayers(st, s.players);
         // Joined/reconnected while a game is already underway. In earlier phases
         // firstPlayerId is stale (left over from the previous game).
@@ -183,6 +196,7 @@
           if (op.op !== 'set_room_fields' || !op.fields) continue;
           const hadFirst = 'firstPlayerId' in op.fields;
           mergeScalars(st.f, op.fields);
+          noteSolo(st);
           if (op.fields.winnerPlayerId) flushPlays(st); // both players agreed on the result
           // Sent when the game actually starts (after mulligans), i.e. AFTER the
           // first-player choice: the exact start time the history will report.
@@ -240,7 +254,12 @@
               let msg;
               try { msg = JSON.parse(d); } catch (_) { return; }
               if (st.tracker && isPlayer(st)) {
-                try { st.tracker.commit(msg); st.playsDirty = true; } catch (_) { /* never break the site */ }
+                try {
+                  // A reveal (or a later play that changes the known hand) is sent at once so the panel can show it mid-game.
+                  const handChanged = st.tracker.commit(msg);
+                  st.playsDirty = true;
+                  if (handChanged) flushPlays(st);
+                } catch (_) { /* never break the site */ }
               }
               // Sideboarding rewrites my decklist through a player-field patch.
               for (const op of (msg.patch && msg.patch.operations) || []) {

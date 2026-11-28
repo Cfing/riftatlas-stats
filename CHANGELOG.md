@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0
+- Solo rooms are ignored completely: nothing is stored for them and their history entries are skipped. The "include practice"
+  setting and the "Remove practice games" button are gone; practice data stored by older versions is removed on start.
+- Opponent hand overlay: when your opponent shows their hand and then hides it again, the cards they were known to hold
+  are drawn face-up on top of their face-down hand cards, exactly on the site's own hand slots. Cards you see them play
+  leave the list; revealing the hand again removes the overlay (the site shows the cards itself); rewinds are honoured.
+  The reveal is kept with the finished game.
+- The card list comes from the card data the site sends with the reveal, never from splitting the log sentence
+  (card names contain commas). If a reveal arrives without card data it is recorded as "cards unknown".
+
 ## 0.3.0
 - Dashboard with six views (Overview, Deck, Cards, Matchups, Games, Data) and a simple panel, styled like the site.
 - Card statistics by cards held (opening hand / drawn later / copies seen), also against one opponent legend.

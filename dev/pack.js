@@ -1,4 +1,5 @@
-// Builds dist/riftatlas-stats-<version>.zip (the folder to upload to the Chrome Web Store), no dependencies.
+// Builds dist/riftatlas-stats-<version>.zip (the folder to upload to the Chrome Web Store) and a copy named
+// dist/riftatlas-stats.zip (the stable download link of the GitHub release), no dependencies.
 // Only runtime files go in: manifest, src, icons, licence, privacy note.
 // Run: node dev/pack.js
 const fs = require('node:fs');
@@ -51,5 +52,8 @@ end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(offset, 16);
 const dist = path.join(root, 'dist');
 fs.mkdirSync(dist, { recursive: true });
 const file = path.join(dist, `riftatlas-stats-${manifest.version}.zip`);
-fs.writeFileSync(file, Buffer.concat([...parts, cd, end]));
+const zip = Buffer.concat([...parts, cd, end]);
+fs.writeFileSync(file, zip);
+// the same package under a fixed name, so the README can link to .../releases/latest/download/riftatlas-stats.zip
+fs.writeFileSync(path.join(dist, 'riftatlas-stats.zip'), zip);
 console.log(`${file}\n${entries.length} files, ${fs.statSync(file).size} bytes`);
