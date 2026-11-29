@@ -1,6 +1,6 @@
 // The opponent hand overlay: which known card goes on which slot. (The DOM side is checked against the live site.)
 const assert = require('node:assert/strict');
-const { plan } = require('../src/ui/overlay.js');
+const { plan, without } = require('../src/ui/overlay.js');
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('ok -', name); };
@@ -26,6 +26,16 @@ test('a slot the site already shows face-up is never covered', () => {
 test('more known cards than slots: the extra ones are not drawn', () => {
   assert.deepEqual(names(plan(known([['A-1', 'A'], ['B-1', 'B'], ['C-1', 'C']]), down(2))), ['A', 'B']);
   assert.deepEqual(plan(known([['A-1', 'A']]), []), []);
+});
+
+test('dismissed cards are taken off the known hand, one copy per dismissal, order kept', () => {
+  const k = known([['A-1', 'A'], ['B-1', 'B'], ['A-1', 'A'], ['C-1', 'C']]);
+  assert.deepEqual(without(k, new Map([['A', 1]])).cards.map((c) => c[1]), ['B', 'A', 'C'], 'the first copy goes');
+  assert.deepEqual(without(k, new Map([['A', 2], ['C', 1]])).cards.map((c) => c[1]), ['B']);
+  assert.equal(without(k, new Map([['Z', 1]])).cards.length, 4, 'a name that is not there changes nothing');
+  assert.equal(without(k, new Map()), k);
+  assert.equal(without(null, new Map([['A', 1]])), null);
+  assert.equal(without(k, new Map([['A', 1]])).faceDown, true, 'the rest of the record is kept');
 });
 
 console.log(`\n${passed} overlay tests passed`);

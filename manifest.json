@@ -1,7 +1,7 @@
 {
     "manifest_version":  3,
     "name":  "RiftAtlas Stats",
-    "version":  "0.4.0",
+    "version":  "0.4.1",
     "description":  "Win rates by deck, card, opponent and play order (first / second) for RiftAtlas. Everything stays in your browser.",
     "icons":  {
                   "16":  "icons/icon-16.png",

@@ -35,8 +35,21 @@
     return out;
   }
 
+  /** The known hand without the cards the user dismissed (name -> how many copies), keeping the original order. */
+  function without(known, dismissed) {
+    if (!known || !Array.isArray(known.cards) || !dismissed || !dismissed.size) return known;
+    const left = new Map(dismissed);
+    return { ...known, cards: known.cards.filter((c) => { const k = left.get(c[1]) || 0; if (k > 0) left.set(c[1], k - 1); return k === 0; }) };
+  }
+
+  const STYLE_ID = 'ra-overlay-style';
+  // The dismiss button is hidden until the pointer is over the card (the slot the overlay sits on), like the site's own card buttons.
+  const STYLE = '[data-ra-dismiss]{opacity:0;pointer-events:none;transition:opacity .12s ease-out}' +
+    '.handFanSlot:hover [data-ra-dismiss],[data-ra-dismiss]:focus-visible{opacity:1;pointer-events:auto}';
+  const X_ICON = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8"/></svg>';
+
   function create(doc, win, cardBase) {
-    let state = null; // { roomCode, known }
+    let state = null; // { roomCode, known, dismissed: Map(name -> copies) }
     let observer = null;
     let queued = false;
 
@@ -77,7 +90,25 @@
         inner.appendChild(img);
       }
       el.appendChild(inner);
+      // the site's own round card button (same classes, so the same look), turned like the card so it reads upright
+      const btn = doc.createElement('button');
+      btn.type = 'button';
+      btn.className = 'gb-card-action-button';
+      btn.setAttribute('data-ra-dismiss', '');
+      btn.setAttribute('aria-label', 'Not in his hand: ' + card.name);
+      btn.title = 'Not in his hand';
+      btn.style.cssText = 'position:absolute;top:6px;left:50%;width:1.9rem;height:1.9rem;margin-left:-0.95rem;display:inline-flex;align-items:center;justify-content:center;z-index:2;cursor:pointer;' +
+        (counter ? `transform:rotate(${counter}deg)` : '');
+      btn.innerHTML = X_ICON;
+      btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); dismiss(card.name); });
+      el.appendChild(btn);
       return el;
+    }
+
+    function dismiss(name) {
+      if (!state) return;
+      state.dismissed.set(name, (state.dismissed.get(name) || 0) + 1);
+      sync();
     }
 
     function clear() {
@@ -92,7 +123,13 @@
         .map((el) => ({ el, left: el.getBoundingClientRect().left }))
         .sort((a, b) => a.left - b.left)
         .map((o) => ({ el: o.el, faceDown: (() => { const i = imgOf(o.el); return !!i && !CARD_ART.test(i.src); })() }));
-      const wanted = plan(state.known, slots);
+      if (!doc.getElementById(STYLE_ID)) {
+        const st = doc.createElement('style');
+        st.id = STYLE_ID;
+        st.textContent = STYLE;
+        (doc.head || doc.documentElement).appendChild(st);
+      }
+      const wanted = plan(without(state.known, state.dismissed), slots);
       const layer = section.closest('[data-player-layer]');
       const rot = layer ? win.getComputedStyle(layer).rotate : 'none';
       const counter = /deg$/.test(rot) ? -parseFloat(rot) : 0; // the opponent's side is drawn turned around; cards must read upright
@@ -127,7 +164,9 @@
       /** The known opponent hand of a room (from the page hook); anything that is not a face-down known hand removes the overlay. */
       set(roomCode, known) {
         const show = !!(known && known.faceDown === true && Array.isArray(known.cards) && known.cards.length);
-        state = show ? { roomCode, known } : null;
+        // dismissed cards are remembered only while the hand stays face-down in the same room
+        const keep = show && state && state.roomCode === roomCode ? state.dismissed : new Map();
+        state = show ? { roomCode, known, dismissed: keep } : null;
         watch(show);
         sync();
       },
@@ -138,7 +177,7 @@
     };
   }
 
-  const api = { plan, create, SECTION, SLOT };
+  const api = { plan, without, create, SECTION, SLOT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else if (root.document) {
     const o = create(root.document, root, (root.RAUI && root.RAUI.CARD_BASE) || '');

@@ -18,7 +18,8 @@ matchups, and the cards that help or hurt when drawn.
   and every one of those against a specific opponent legend.
 - **Matchups**: your decks x their legends heatmap, plus the cards your opponents play.
 - **Opponent's hand** (on the board, during a game): if your opponent shows their hand and then hides it, the cards they held are
-  drawn face-up on their hand until they play them or show the hand again.
+  drawn face-up on their hand until they play them or show the hand again. Hover a drawn card and press the round button to
+  take it off when you know it left his hand (for example you discarded it).
 - **Unfinished games** (opponent left): tied or ahead counts as a win, behind as a loss; marked `~`.
 - Rewinds are filtered out of card plays and draws.
 

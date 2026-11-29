@@ -342,7 +342,7 @@ test('reveals: the opponent\'s shown cards come from the card objects (names wit
   seq = 0;
   const t = createTracker(ME);
   t.commit(revealCommit(OP, [shown('a', 'Pyke, Returned', 'OGN-1'), shown('b', 'Stupefy', 'OGN-2'), shown('c', 'Reckless Innovator', 'OGN-3')]));
-  assert.deepEqual(t.reveals(), [{ turn: 5, cards: [['OGN-1', 'Pyke, Returned'], ['OGN-2', 'Stupefy'], ['OGN-3', 'Reckless Innovator']] }]);
+  assert.deepEqual(t.reveals(), [{ turn: 5, cards: [['OGN-1', 'Pyke, Returned', 'a'], ['OGN-2', 'Stupefy', 'b'], ['OGN-3', 'Reckless Innovator', 'c']] }]);
   assert.equal(t.knownHand().cards.length, 3);
 });
 
@@ -392,7 +392,7 @@ test('reveals: a rewind of the reveal (or of a play since) restores the earlier 
   assert.deepEqual(t.reveals(), []);
 });
 
-const hideEntry = (author, turn = 6) => ({ ...E(author, 'Bob hid their hand: Pyke, Returned, Stupefy, Reckless Innovator.', turn), actionType: 'set_hand_reveal', actionKind: 'inspect' });
+const hideEntry = (author, turn = 6) => ({ ...E(author, 'Bob hid their hand: Pyke, Returned, Stupefy.', turn), actionType: 'set_hand_reveal', actionKind: 'inspect' });
 const hideCommit = (author) => commit('set_hand_reveal', [hideEntry(author)]);
 
 test('hide: the known hand turns face-down, keeps its cards, and a new reveal replaces them', () => {
@@ -413,8 +413,51 @@ test('hide: the known hand turns face-down, keeps its cards, and a new reveal re
   t.commit(revealCommit(OP, [shown('c', 'Void Seeker', 'OGN-9')]));
   const again = t.knownHand();
   assert.equal(again.faceDown, false);
-  assert.deepEqual(again.cards, [['OGN-9', 'Void Seeker']]);
+  assert.deepEqual(again.cards, [['OGN-9', 'Void Seeker', 'c']]);
   assert.equal(t.reveals().length, 2);
+});
+
+test('hide: a card that left his hand after the reveal (sabotage) is no longer drawn', () => {
+  seq = 0;
+  const t = createTracker(ME);
+  t.commit(revealCommit(OP, [shown('a', 'Pyke, Returned', 'OGN-1'), shown('b', 'Stupefy', 'OGN-2'), shown('c', 'Reckless Innovator', 'OGN-3')]));
+  // Stupefy was discarded from his hand (no play was logged); the hide line lists what he really held
+  t.commit(commit('set_hand_reveal', [{ ...E(OP, 'Bob hid their hand: Pyke, Returned, Reckless Innovator.', 6), actionType: 'set_hand_reveal', actionKind: 'inspect' }]));
+  const k = t.knownHand();
+  assert.equal(k.faceDown, true);
+  assert.deepEqual(k.cards.map((c) => c[1]), ['Pyke, Returned', 'Reckless Innovator'], 'names with commas stay whole; the discarded card is gone');
+  assert.deepEqual(k.cards[0], ['OGN-1', 'Pyke, Returned', 'a'], 'codes and ids are kept');
+});
+
+test('hide: copies are counted and unknown pieces are ignored, never guessed', () => {
+  seq = 0;
+  const t = createTracker(ME);
+  t.commit(revealCommit(OP, [shown('a', 'Stupefy', 'OGN-2'), shown('b', 'Stupefy', 'OGN-2'), shown('c', 'Void Seeker', 'OGN-9')]));
+  t.commit(commit('set_hand_reveal', [{ ...E(OP, 'Bob hid their hand: Stupefy, Mystery Card, Void Seeker.', 6), actionType: 'set_hand_reveal' }]));
+  assert.deepEqual(t.knownHand().cards.map((c) => c[1]), ['Stupefy', 'Void Seeker'], 'one copy left, an unknown card is not invented');
+});
+
+const leaves = (author, cardId, to = 'trash') => commit('move_cards_to_trash_batch', [E(author, 'Bob moved Stupefy from hand to ' + to + '.', 6)], [{ op: 'zone_move', cardId, from: { playerId: author, zone: 'hand' }, to: { playerId: author, zone: to, index: 0 } }]);
+
+test('leaving his hand: a card moved out of it by id (discard, sabotage) is removed, whatever the log says', () => {
+  seq = 0;
+  const t = createTracker(ME);
+  t.commit(revealCommit(OP, [shown('a', 'Stupefy', 'OGN-2'), shown('b', 'Stupefy', 'OGN-2'), shown('c', 'Void Seeker', 'OGN-9')]));
+  t.commit(commit('set_hand_reveal', [{ ...E(OP, 'Bob hid their hand: Stupefy, Stupefy, Void Seeker.', 6), actionType: 'set_hand_reveal' }]));
+  assert.equal(t.commit(leaves(OP, 'b')), true, 'a card left the known hand');
+  assert.deepEqual(t.knownHand().cards.map((c) => c[2]), ['a', 'c'], 'exactly the copy that moved');
+  // someone else's hand, or a card we never saw, changes nothing
+  assert.equal(t.commit(leaves(ME, 'a')), false, 'my own hand is not his');
+  assert.equal(t.commit(leaves(OP, 'zzz')), false, 'an unknown card id');
+  assert.equal(t.knownHand().cards.length, 2);
+});
+
+test('leaving his hand: a card removed by id is not removed a second time by the log line about the same play', () => {
+  seq = 0;
+  const t = createTracker(ME);
+  t.commit(revealCommit(OP, [shown('a', 'Stupefy', 'OGN-2'), shown('b', 'Stupefy', 'OGN-2')]));
+  t.commit(commit('move_card', [E(OP, 'Bob played Stupefy from hand to base.', 6)], [{ op: 'zone_move', cardId: 'b', from: { playerId: OP, zone: 'hand' }, to: { playerId: OP, zone: 'base' } }]));
+  assert.deepEqual(t.knownHand().cards.map((c) => c[2]), ['a'], 'one copy left, not zero');
 });
 
 test('hide: without a reveal there is nothing known; my own hide and a rewound hide change nothing', () => {
@@ -535,7 +578,7 @@ test('hook: emits first-player from patches; spectators record nothing; no emit 
     { op: 'zone_replace', playerId: 'plr_op', zone: 'hand', cards: [{ id: 'k1', name: 'Pyke, Returned', cardCode: 'OGN-1', isPlaceholder: false, revealedToOpponent: true, ownerPlayerId: 'plr_op' }] },
     { op: 'log_insert', entries: [{ id: 'l1', text: 'Carol revealed their hand: Pyke, Returned.', authorPlayerId: 'plr_op', actionType: 'set_hand_reveal', turnNumber: 3 }] }] } });
   assert.equal(plays().length, before + 1);
-  assert.deepEqual(JSON.parse(JSON.stringify(plays()[before].payload.known)), { turn: 3, cards: [['OGN-1', 'Pyke, Returned']], played: [], hiddenPlays: 0, faceDown: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(plays()[before].payload.known)), { turn: 3, cards: [['OGN-1', 'Pyke, Returned', 'k1']], played: [], hiddenPlays: 0, faceDown: false });
   ws.emit({ type: 'authoritative_patch_commit', sequence: 91, action: { type: 'draw_cards' }, patch: { operations: [{ op: 'log_insert', entries: [{ id: 'l2', text: 'Carol drew 1 card.', authorPlayerId: 'plr_op', turnNumber: 4 }] }] } });
   assert.equal(plays().length, before + 1, 'nothing changed about the known hand');
   ws.emit({ type: 'authoritative_patch_commit', sequence: 92, action: { type: 'move_card' }, patch: { operations: [{ op: 'log_insert', entries: [{ id: 'l3', text: 'Carol played Pyke, Returned from hand to base.', authorPlayerId: 'plr_op', turnNumber: 4 }] }] } });

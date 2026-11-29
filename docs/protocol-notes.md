@@ -42,12 +42,19 @@ RiftAtlas can change any of it. Nothing here comes from private documentation.
 - **Hand reveals and hides** (replay export and a live game, Nov 2026): an action of type `set_hand_reveal` writes a log entry
   with `actionKind: "inspect"`, `actionType: "set_hand_reveal"` and text `"<Name> revealed their hand: A, B, C."`. Hiding it
   again writes the same kind of entry, `"<Name> hid their hand: A, B, C."` (seen in the live match log: "Revealed their hand"
-  on one turn, "Hid their hand" two turns later). Names can contain commas ("Pyke, Returned"), so the card list in the
-  sentence cannot be split reliably; only the verb before the colon is read. In the replay's state the revealed cards are
+  on one turn, "Hid their hand" two turns later). The hide line lists what he held when he hid it, so a card that left his hand after the reveal (sabotage, discard) is missing
+  from it. Names can contain commas ("Pyke, Returned"), so the list is never split blindly: it is read only along the card names the
+  reveal already gave (longest first), and pieces that match none are ignored. In the replay's state the revealed cards are
   full card objects (`name`, `cardCode`, `ownerPlayerId`, `revealedToOpponent: true`) and the player carries
   `handRevealToOpponent`. Per-card `set_card_hidden` ("<Name> revealed X on the board.") and the local "Hide/Reveal all hand
   cards" eye are different things (the latter sends nothing). **Unverified live:** that the card objects arrive with the
   reveal commit; `src/plays.js` therefore records a reveal without them as "cards unknown" and the overlay then shows nothing.
+- **Cards leaving a hand** (captured in a practice room, Nov 2026): a discard is the action `move_cards_to_trash_batch` with the op
+  `zone_move { cardId, from: { playerId, zone: "hand" }, to: { playerId, zone: "trash", index } }` and the log text
+  `"<Name> moved <Card> from hand to trash."`. `src/plays.js` removes a known card from the opponent's hand when a `zone_move` (or `zone_remove`)
+  takes its card id out of his hand: exact, and the same for plays, discards and sabotage. Unverified live: that the site sends the id of a
+  card the viewer was shown (it is the same id the reveal carries) when it is the opponent who moves it; the log text about plays still
+  removes a card by name as a fallback.
 - `log_remove` is **not** undo: it trims the oldest log lines as new ones arrive.
 - `rewind_last_action` adds a "... rewound to before their last action." line and reverts state; the undone action's
   log lines stay. In the captured game all 5 rewinds undid the rewinder's own latest action (which was also the

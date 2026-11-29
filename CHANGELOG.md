@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1
+- Opponent hand overlay: a card that leaves his hand (played, discarded, sabotaged) is removed by its card id, not only when the log
+  says it was played.
+- Opponent hand overlay: when he hides his hand, the cards drawn are the ones the hide line lists, not the ones the reveal showed,
+  so a card taken from his hand in between (discard, sabotage) is no longer drawn.
+- Opponent hand overlay: a round button (the site's own card-button look) appears on hover over each drawn card to dismiss it when
+  you know it left his hand. It lasts until he shows his hand again.
+
 ## 0.4.0
 - Solo rooms are ignored completely: nothing is stored for them and their history entries are skipped. The "include practice"
   setting and the "Remove practice games" button are gone; practice data stored by older versions is removed on start.

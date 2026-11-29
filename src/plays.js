@@ -97,15 +97,57 @@
         for (const c of o.cards || []) {
           if (c && c.revealedToOpponent === true && !c.isPlaceholder && c.name && c.id && !seen.has(c.id) && c.ownerPlayerId !== myPlayerId) {
             seen.add(c.id);
-            cards.push([c.cardCode || null, c.name]);
+            cards.push([c.cardCode || null, c.name, c.id]);
           }
         }
       }
-      return marks.map((e) => ({
-        kind: RE_HIDES.test(String(e.text || '').split(':')[0]) ? 'hide' : 'reveal',
-        turn: e.turnNumber == null ? null : e.turnNumber,
-        cards: cards.length ? cards : null,
-      }));
+      return marks.map((e) => {
+        const text = String(e.text || '');
+        const hide = RE_HIDES.test(text.split(':')[0]);
+        return {
+          kind: hide ? 'hide' : 'reveal',
+          turn: e.turnNumber == null ? null : e.turnNumber,
+          cards: cards.length ? cards : null,
+          // what the site says he held when he hid it (cards may have left his hand since the reveal)
+          list: hide && text.includes(': ') ? text.slice(text.indexOf(': ') + 2).replace(/\.$/, '') : null,
+        };
+      });
+    }
+
+    /**
+     * Cards that left the opponent's hand in one commit, by card id: a zone_move out of his hand (played, discarded,
+     * sabotaged, bounced...) or a zone_remove on it. Exact, and independent of what the log says. Whether the site sends
+     * the ids of cards he never showed is not known; the revealed cards' ids are the ones that matter here.
+     */
+    function oppHandLeft(ops) {
+      const out = [];
+      for (const o of ops) {
+        if (o.op === 'zone_move' && o.cardId && o.from && o.from.zone === 'hand' && o.from.playerId && o.from.playerId !== myPlayerId) out.push(o.cardId);
+        else if (o.op === 'zone_remove' && o.zone === 'hand' && o.playerId && o.playerId !== myPlayerId) for (const id of o.cardIds || []) out.push(id);
+      }
+      return out;
+    }
+
+    /**
+     * The hide line lists what he held at that moment, which is the truth when a card left his hand after the reveal
+     * (discarded, sabotaged, ...). Card names contain commas, so the list is read only along names we already know from
+     * the reveal (longest name first); pieces that match none of them are ignored rather than guessed. Returns the
+     * known cards that the hide line still lists, in their original order.
+     */
+    function heldAtHide(known, list) {
+      const left = new Map();
+      for (const c of known) left.set(c[1], (left.get(c[1]) || 0) + 1);
+      const listed = new Map();
+      const pieces = list.split(', ');
+      for (let i = 0; i < pieces.length;) {
+        let took = 1;
+        for (let j = pieces.length; j > i; j--) {
+          const n = pieces.slice(i, j).join(', ');
+          if (left.get(n) > 0) { left.set(n, left.get(n) - 1); listed.set(n, (listed.get(n) || 0) + 1); took = j - i; break; }
+        }
+        i += took;
+      }
+      return known.filter((c) => { const k = listed.get(c[1]) || 0; if (k > 0) listed.set(c[1], k - 1); return k > 0; });
     }
 
     /**
@@ -116,14 +158,27 @@
       let known = null;
       for (const s of live) {
         for (const r of s.reveals) {
-          if (r.kind === 'hide') { if (known) known.faceDown = true; continue; }
+          if (r.kind === 'hide') {
+            if (known) { known.faceDown = true; if (known.cards && r.list) known.cards = heldAtHide(known.cards, r.list); }
+            continue;
+          }
           known = { turn: r.turn, cards: r.cards ? r.cards.map((c) => c.slice()) : null, played: [], hiddenPlays: 0, faceDown: false };
         }
         if (!known || !known.cards) continue;
+        // Cards seen leaving his hand by id are exact; the log's "played X" for the same card must not remove a second copy.
+        const gone = new Map();
+        for (const id of s.oppLeft) {
+          const i = known.cards.findIndex((c) => c[2] === id);
+          if (i < 0) continue;
+          const name = known.cards.splice(i, 1)[0][1];
+          known.played.push(name);
+          gone.set(name, (gone.get(name) || 0) + 1);
+        }
         for (const p of s.plays) {
           if (p.by !== 'opp') continue;
           if (p.how === 'hidden') { known.hiddenPlays++; continue; }
           if (p.how !== 'board' && p.how !== 'spell') continue; // tokens never come from the hand
+          if (gone.get(p.card) > 0) { gone.set(p.card, gone.get(p.card) - 1); continue; } // already removed by its id
           const i = known.cards.findIndex((c) => c[1] === p.card);
           if (i >= 0) known.played.push(known.cards.splice(i, 1)[0][1]);
         }
@@ -176,6 +231,7 @@
           turn: turnEntry ? turnEntry.turnNumber : null,
           plays: entries.map((e) => parseEntry(e, myPlayerId)).filter(Boolean),
           hand: handOps(ops),
+          oppLeft: oppHandLeft(ops),
           mull: mulliganInfo(ops),
           reveals: revealsIn(entries, ops),
         });
