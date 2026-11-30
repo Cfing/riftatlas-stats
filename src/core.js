@@ -1,5 +1,5 @@
 /*
- * RiftAtlas Stats - core logic (pure functions, no browser APIs).
+ * RiftAtlas Stats+ - core logic (pure functions, no browser APIs).
  * Loaded as a classic content script (exposes globalThis.RAStats) and
  * required directly by the node tests.
  */

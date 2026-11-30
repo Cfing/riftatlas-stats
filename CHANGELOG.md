@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0
+- Renamed to **RiftAtlas Stats+**.
+- The simple panel has a fixed size, so it no longer grows and shrinks when you switch decks; its content scrolls inside it.
+  (The dashboard already had a fixed size.)
+- Release preparation: minimum Chrome version declared (111, needed for the page-world scripts), Chrome Web Store listing text and
+  permission justifications (store/listing.md), generated store screenshots (dev/screenshots.js), security policy, release guide,
+  statistics definitions brought up to date.
+
 ## 0.4.2
 - Matches are the headline everywhere: the first number on the Overview, the deck page and the panel is the match win rate (a best-of-three
   counts once), and the deck and opponent selectors, the matchup heatmap and the matchup tables count matches. Game numbers stay beside them.

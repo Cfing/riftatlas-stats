@@ -1,5 +1,5 @@
 /*
- * RiftAtlas Stats - UI foundations: design tokens (taken from play.riftatlas.com), formatters, small components.
+ * RiftAtlas Stats+ - UI foundations: design tokens (taken from play.riftatlas.com), formatters, small components.
  * Everything returns HTML strings; the app re-renders from state (see main.js).
  */
 (function (root) {
@@ -45,10 +45,11 @@
 .navbtn:hover{color:var(--gold)}
 
 /* simple panel */
-.panel{position:fixed;right:18px;bottom:64px;z-index:2147483000;width:392px;max-width:calc(100vw - 24px);max-height:min(78vh,760px);
-  overflow:auto;background:var(--panel);border:1px solid var(--line2);border-radius:2px;box-shadow:0 18px 50px rgba(0,0,0,.6);backdrop-filter:blur(10px)}
-.panel .hd{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:2}
-.panel .bd{padding:14px}
+.panel{position:fixed;right:18px;bottom:64px;z-index:2147483000;width:470px;max-width:calc(100vw - 24px);height:min(78vh,760px);
+  display:flex;flex-direction:column;overflow:hidden;background:var(--panel);border:1px solid var(--line2);border-radius:2px;box-shadow:0 18px 50px rgba(0,0,0,.6);backdrop-filter:blur(10px)}
+.panel .hd{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);flex:none;background:var(--panel)}
+.panel .hd .btn{white-space:nowrap;flex:none}.panel .hd .brand{flex:none}.panel .hd .sel{min-width:0;flex:1 1 0}
+.panel .bd{padding:14px;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
 .x.sm{font-size:16px}.rm{width:34px;text-align:right}.warn a.btn{text-decoration:none}
 .x{background:none;border:0;color:var(--muted);font-size:20px;line-height:1;padding:2px 6px}.x:hover{color:var(--text)}
 

@@ -1,5 +1,5 @@
 /*
- * RiftAtlas Stats - view context (pure; no DOM). Turns stored data + UI state into the lists every view renders.
+ * RiftAtlas Stats+ - view context (pure; no DOM). Turns stored data + UI state into the lists every view renders.
  * Kept apart from main.js so it can be tested in node.
  */
 (function (root) {

@@ -1,5 +1,5 @@
 /*
- * RiftAtlas Stats - opponent hand overlay.
+ * RiftAtlas Stats+ - opponent hand overlay.
  *
  * When the opponent has shown their hand and then hidden it again, the cards they were known to hold are drawn face-up
  * on top of their face-down hand cards, one per slot, exactly where the site draws them (each overlay is a child of the

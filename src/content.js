@@ -1,5 +1,5 @@
 /*
- * RiftAtlas Stats - content script (isolated world).
+ * RiftAtlas Stats+ - content script (isolated world).
  * Receives facts from hook.js, keeps them in chrome.storage.local and joins
  * live records (play order, card plays) with the results the site reports.
  */
@@ -27,7 +27,7 @@
         for (const key of keys) toSave[key] = state[key]; // settings are written by the UI only
         await chrome.storage.local.set(toSave);
       }
-    }).catch((e) => console.warn('[RiftAtlas Stats] storage error', e));
+    }).catch((e) => console.warn('[RiftAtlas Stats+] storage error', e));
     return chain;
   };
 

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>RiftAtlas Stats - dev preview (synthetic data)</title>
+<title>RiftAtlas Stats+ - dev preview (synthetic data)</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -48,5 +48,18 @@
 <script src="/src/ui/dashboard.js"></script>
 <script src="/src/ui/context.js"></script>
 <script src="/src/ui/main.js"></script>
+<script>
+  // ?shot=overview|versus|cards|matchups|panel opens that view directly (used by dev/screenshots.js for the store images).
+  (async () => {
+    const shot = new URLSearchParams(location.search).get('shot');
+    if (!shot) return;
+    document.querySelector('.box').style.visibility = 'hidden';
+    const app = window.RAUIApp;
+    app.ui.mode = shot === 'panel' ? 'panel' : 'dash'; // refresh() does nothing while closed
+    app.ui.tab = shot === 'versus' ? 'overview' : shot;
+    await app.refresh(true);
+    if (shot === 'versus') { app.ui.opp = app.buildCtx().opponents[0].legend; app.render(); }
+  })();
+</script>
 </body>
 </html>

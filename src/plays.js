@@ -1,5 +1,5 @@
 /*
- * RiftAtlas Stats - card-play tracker (pure functions).
+ * RiftAtlas Stats+ - card-play tracker (pure functions).
  *
  * Rebuilds "who played which card, on which turn" from the committed actions of a
  * match, honouring rewinds:

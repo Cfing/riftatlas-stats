@@ -1,5 +1,5 @@
 /*
- * RiftAtlas Stats - app shell: state, filters, events, launcher, site header entry.
+ * RiftAtlas Stats+ - app shell: state, filters, events, launcher, site header entry.
  * Views: simple panel (panel.js) and dashboard (dashboard.js). Closed by default.
  */
 (function (root) {
@@ -49,7 +49,7 @@
 
   function render() {
     if (inGame()) { if (app.innerHTML) app.innerHTML = ''; return; } // never touch the game board
-    const fab = `<button class="fab" data-a="fab" aria-label="Stats"><i>◆</i> Stats</button>`;
+    const fab = `<button class="fab" data-a="fab" aria-label="Stats"><i>◆</i> Stats+</button>`;
     if (ui.mode === 'closed' || !state.data) { app.innerHTML = ui.mode === 'closed' ? fab : ''; return; }
     const ctx = buildCtx();
     const prev = shadow.querySelector('.dash-bd');
@@ -59,8 +59,8 @@
       return;
     }
     const tabs = U.TABS.map(([k, l]) => `<button class="tab ${ui.tab === k ? 'on' : ''}" role="tab" aria-selected="${ui.tab === k}" data-a="tab" data-v="${k}">${l}</button>`).join('');
-    app.innerHTML = `<div class="scrim" data-a="scrim"><div class="dash" role="dialog" aria-label="RiftAtlas Stats">
-      <div class="dash-hd"><span class="brand">◆ Stats</span><div class="tabs" role="tablist">${tabs}</div><button class="x" data-a="close" aria-label="Close">×</button></div>
+    app.innerHTML = `<div class="scrim" data-a="scrim"><div class="dash" role="dialog" aria-label="RiftAtlas Stats+">
+      <div class="dash-hd"><span class="brand">◆ Stats+</span><div class="tabs" role="tablist">${tabs}</div><button class="x" data-a="close" aria-label="Close">×</button></div>
       ${U.renderFilters(ctx)}${U.healthBanner(ctx.issues, ctx.env)}<div class="dash-bd" data-tab="${ui.tab}">${U.renderDashBody(ctx)}</div>${confirmDialog()}</div></div>`;
     const bd = shadow.querySelector('.dash-bd');
     if (keep && keep.tab === ui.tab && bd) bd.scrollTop = keep.top;
@@ -152,7 +152,7 @@
     btn.type = 'button';
     // Same look as the neighbouring button, but not its identity: drop the class the site hooks behaviour on.
     btn.className = src.className.replace(/\bhub-game-history-trigger\b/g, '').replace(/\s+/g, ' ').trim();
-    btn.innerHTML = NAV_ICON + ' <span>Stats</span>';
+    btn.innerHTML = NAV_ICON + ' <span>Stats+</span>';
     btn.addEventListener('click', () => openDash());
     src.parentNode.insertBefore(btn, src);
   }

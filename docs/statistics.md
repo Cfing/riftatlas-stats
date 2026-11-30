@@ -13,6 +13,9 @@ beyond what the match data states. All rates carry a **Wilson 95% interval**; sm
 - **Solo rooms** (you play both seats) are never recorded.
 - **Mirror matches** (same legend) are included; the matchup table shows them as their own row.
 
+## Selection
+The dashboard opens on one deck (the one selected in the lobby, else the last one played). "Your deck", "vs" (opponent) and the period apply to every tab. Every count in the selectors is in matches. "All decks" and "All opponents" widen the selection.
+
 ## Deck = legend
 Games are grouped by the legend you played (grouping by exact decklist can come later). A deck is *your* legend, an
 opponent is *their* legend.
@@ -20,15 +23,15 @@ opponent is *their* legend.
 ## Deck performance
 | Statistic | Definition |
 |---|---|
+| Match win rate | **the headline number.** wins / (wins + losses) over matches (a BO3 series counts once; declared winner, else 2 game wins, else inferred), Wilson interval |
 | Game win rate | wins / (wins + losses) over games, Wilson interval |
-| Match win rate | same over matches (BO3 series; declared winner, else 2 game wins, else inferred) |
 | On the play / on the draw | game win rate when I went first / second; **Δ** = play − draw (percentage points) |
 | Choice after a loss | in game 2/3 the loser picks: how often I chose to go first |
 | Game 1 win rate | win rate of game 1 of BO3s (no sideboarding, random order) |
 | Post-board win rate | win rate of games 2 and 3 |
 | Comeback rate | matches won after losing game 1 |
 | Closeout rate | matches won after winning game 1 |
-| Matchups | per opponent legend: record, win rate + interval, play/draw split, share of games faced |
+| Matchups | per opponent legend: match record and win rate, game record and win rate, play/draw split. The heatmap on the Matchups tab is by match |
 | Trend | rolling win rate over the last 20 games (shorter at the start) and the running total |
 | Form / streak | last 10 / 20 games, current streak |
 | Game length | average minutes in wins / losses, average turns |
@@ -59,6 +62,9 @@ Cards are matched by **name** (alternate art counts as the same card).
 Cards the opponent **played** (to the board or via the chain), per opponent legend: in how many games each was seen,
 and my record in those games. Tokens and face-down cards are ignored. Only played cards are public; the opponent's
 hand is hidden.
+
+## Card impact against an opponent
+On the Overview, with a deck and an opponent selected: for each card with at least 2 games in hand and 2 games not seen against that opponent, the difference between the win rate with a copy in hand and without. The games on each side are shown; rows with fewer than 5 on a side are faded. No significance claim is made at these sample sizes.
 
 ## Intervals and thresholds
 - Wilson score interval, z = 1.96.

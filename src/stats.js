@@ -1,5 +1,5 @@
 /*
- * RiftAtlas Stats - analytics (pure functions). Definitions: docs/statistics.md
+ * RiftAtlas Stats+ - analytics (pure functions). Definitions: docs/statistics.md
  * Input is always a list of game records (already filtered, chronological), see core.js.
  */
 (function (root) {

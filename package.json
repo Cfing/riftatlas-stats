@@ -1,8 +1,8 @@
 {
     "name":  "riftatlas-stats",
-    "version":  "0.4.2",
+    "version":  "1.0.0",
     "private":  true,
-    "description":  "Chrome extension: win rates by deck, card and play order for RiftAtlas.",
+    "description":  "RiftAtlas Stats+: Chrome extension with win rates by deck, card, opponent and play order for RiftAtlas.",
     "license":  "MIT",
     "scripts":  {
                     "test":  "node tests/run.js \u0026\u0026 node tests/stats.test.js \u0026\u0026 node tests/ui.test.js && node tests/overlay.test.js \u0026\u0026 node tests/integration.test.js",

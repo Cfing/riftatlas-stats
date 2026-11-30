@@ -1,5 +1,5 @@
 /*
- * RiftAtlas Stats - the advanced view: Overview, Deck, Cards, Matchups, Games, Data.
+ * RiftAtlas Stats+ - the advanced view: Overview, Cards, Matchups, Games, Data.
  * Pure rendering: takes a context object (see main.js) and returns HTML.
  */
 (function (root) {

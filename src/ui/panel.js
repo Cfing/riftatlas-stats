@@ -1,5 +1,5 @@
 /*
- * RiftAtlas Stats - the simple view: one deck, at a glance. (Dashboard = dashboard.js)
+ * RiftAtlas Stats+ - the simple view: one deck, at a glance. (Dashboard = dashboard.js)
  */
 (function (root) {
   'use strict';
@@ -26,7 +26,7 @@
   function renderPanel(ctx) {
     const A_ = A();
     const options = ctx.decks.map((d) => `<option value="${U.esc(d.legend)}" ${d.legend === ctx.deck ? 'selected' : ''}>${U.esc(U.shortLegend(d.legend))} · ${d.matches.n} ${d.matches.n === 1 ? 'match' : 'matches'}</option>`).join('');
-    const head = `<div class="hd"><span class="brand">${'◆'} Stats</span>
+    const head = `<div class="hd"><span class="brand">${'◆'} Stats+</span>
       <select class="sel sp" data-a="deck" aria-label="Deck">${options}</select>
       <button class="btn gold sm" data-a="open-dash">Dashboard ↗</button><button class="x" data-a="close" aria-label="Close">×</button></div>${U.healthBanner(ctx.issues, ctx.env)}`;
     if (!ctx.decks.length || !ctx.deck) {

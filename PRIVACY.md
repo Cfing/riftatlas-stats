@@ -1,6 +1,6 @@
 # Privacy
 
-RiftAtlas Stats keeps everything in your own browser (`chrome.storage.local`). It has no server, no analytics,
+RiftAtlas Stats+ keeps everything in your own browser (`chrome.storage.local`). It has no server, no analytics,
 no accounts and sends nothing anywhere.
 
 **What it reads, on play.riftatlas.com only**

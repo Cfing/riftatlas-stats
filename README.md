@@ -1,4 +1,4 @@
-# RiftAtlas Stats
+# RiftAtlas Stats+
 
 Chrome extension (Manifest V3) that tracks your results on [play.riftatlas.com](https://play.riftatlas.com).
 Everything stays in your browser. Open source, unofficial, not affiliated with RiftAtlas or Riot Games.
@@ -8,6 +8,8 @@ Everything stays in your browser. Open source, unofficial, not affiliated with R
 **Simple view** (the *Stats* button, bottom right): the deck you are about to play, at a glance.
 Win rate with interval, going first vs second, match record, game 1 and comeback rates, best / toughest
 matchups, and the cards that help or hurt when drawn.
+
+![Overview against one opponent](store/screenshots/2-against-an-opponent.png)
 
 **Dashboard** (the *Stats* entry next to "History & Replays"): Overview, Cards, Matchups, Games, Data. It opens on the deck selected in the lobby; "Your deck" and "vs" (opponent) above the tabs apply to every tab, and every count there is in matches.
 
@@ -58,12 +60,13 @@ play order, because the site's history does not say who went first and replays e
 npm run pack    # dist/riftatlas-stats-<version>.zip, runtime files only (Chrome Web Store upload)
 ```
 
-Privacy: [PRIVACY.md](PRIVACY.md). Licence: MIT.
+Privacy: [PRIVACY.md](PRIVACY.md). Security: [SECURITY.md](SECURITY.md). Releasing: [docs/release.md](docs/release.md). Licence: MIT.
 
 ## Develop
 
 ```
 npm test        # logic, analytics, UI render and end-to-end data-path tests (no dependencies)
+node dev/screenshots.js   # store/screenshots/*.png from the preview (needs Chrome)
 npm run dev     # serves dev/preview.html (synthetic data) at http://127.0.0.1:8765/dev/preview.html
 ```
 

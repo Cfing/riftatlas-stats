@@ -1,5 +1,5 @@
 /*
- * RiftAtlas Stats - page hook (runs in the page's own JS world, document_start).
+ * RiftAtlas Stats+ - page hook (runs in the page's own JS world, document_start).
  *
  * It only OBSERVES traffic the site already makes:
  *   1. the live match WebSocket  -> who goes first in each game
