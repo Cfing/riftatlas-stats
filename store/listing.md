@@ -5,7 +5,7 @@
 **Language:** English
 
 ## Summary (max 132 characters)
-Match win rates by deck, card and opponent for RiftAtlas, plus opponent hand tracking. Everything stays in your browser.
+Match win rates by deck, card and opponent for RiftAtlas, plus tracking of the cards your opponent shows.
 
 ## Description
 RiftAtlas Stats+ turns your RiftAtlas games into statistics, without leaving the site and without sending anything anywhere.

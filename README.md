@@ -1,7 +1,7 @@
 # RiftAtlas Stats+
 
 Chrome extension (Manifest V3) that tracks your results on [play.riftatlas.com](https://play.riftatlas.com).
-Everything stays in your browser. Open source, unofficial, not affiliated with RiftAtlas or Riot Games.
+Open source, unofficial, not affiliated with RiftAtlas or Riot Games.
 
 ## What it shows
 
