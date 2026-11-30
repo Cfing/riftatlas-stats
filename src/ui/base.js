@@ -183,7 +183,7 @@ details.def dt{color:var(--text);font-weight:600}details.def dd{margin:0;color:v
     const t = tone(r);
     const ci = r.ci ? `<s style="left:${(r.ci[0] * 100).toFixed(1)}%;width:${((r.ci[1] - r.ci[0]) * 100).toFixed(1)}%"></s>` : '';
     const bar = opts.noBar ? '' : `<span class="bar"><i class="fill-${t}" style="width:${(r.wr * 100).toFixed(1)}%"></i><u></u>${r.n >= 3 ? ci : ''}</span>`;
-    const tip = `${rc(r)} · ${r.n} games` + (r.ci ? ` · 95% interval ${pct(r.ci[0])}–${pct(r.ci[1])}` : '');
+    const tip = `${rc(r)} · ${r.n} ${opts.unit || 'games'}` +(r.ci ? ` · 95% interval ${pct(r.ci[0])}–${pct(r.ci[1])}` : '');
     return `<span class="wr${small(r)}${opts.noBar ? ' nb' : ''}" title="${esc(tip)}"><span class="num ${t}">${pct(r.wr)}</span>${bar}</span>`;
   }
 

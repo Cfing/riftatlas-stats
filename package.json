@@ -1,6 +1,6 @@
 {
     "name":  "riftatlas-stats",
-    "version":  "0.4.1",
+    "version":  "0.4.2",
     "private":  true,
     "description":  "Chrome extension: win rates by deck, card and play order for RiftAtlas.",
     "license":  "MIT",

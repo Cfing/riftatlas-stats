@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.2
+- Matches are the headline everywhere: the first number on the Overview, the deck page and the panel is the match win rate (a best-of-three
+  counts once), and the deck and opponent selectors, the matchup heatmap and the matchup tables count matches. Game numbers stay beside them.
+- The dashboard opens on your selected deck (the lobby's deck, or the panel's when opened from there) instead of the all-deck view.
+  "All decks" is still one click away in the selector.
+- The deck and opponent selectors sit above every tab and apply to all of them (Matchups included); the opponent list shows only
+  opponents the deck has met, with match counts. The separate Deck tab is gone: the Overview is the deck's page.
+- Choosing an opponent adds, on the Overview, the cards of your deck that help or hurt against it (win rate in hand minus not seen,
+  with the games on each side) and the cards that opponent plays. Without an opponent the matchup table is clickable.
+
 ## 0.4.1
 - Opponent hand overlay: a card that leaves his hand (played, discarded, sabotaged) is removed by its card id, not only when the log
   says it was played.

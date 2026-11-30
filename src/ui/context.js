@@ -5,6 +5,7 @@
 (function (root) {
   'use strict';
   const DAY = 86400000;
+  const ALL_DECKS = '*'; // the explicit "All decks" choice
   const ACTIVE_DECK_KEY = 'riftbound_simulator_active_constructed_deck';
 
   /**
@@ -45,20 +46,30 @@
     const pick = (v) => (v && names.includes(v) ? v : null);
     const auto = pick(detected) || names[0] || null;
 
-    const listNoDeck = ui.opp ? cached('o|' + ui.opp, () => base.filter((g) => g.oppLegend === ui.opp)) : base;
-    const deckNeeded = ui.tab === 'deck' || ui.tab === 'cards';
-    const deck = deckNeeded ? (pick(ui.deck) || auto) : pick(ui.deck);
-    const list = deck ? cached('d|' + deck + '|' + (ui.opp || ''), () => listNoDeck.filter((g) => g.myLegend === deck)) : listNoDeck;
+    // The dashboard always has a deck: the one chosen, else the lobby's, else the last one played. ALL_DECKS is an explicit choice.
+    const deck = ui.deck === ALL_DECKS ? null : (pick(ui.deck) || auto);
+    const minute = Math.floor(now / 60000); // matches still in progress are decided by the clock
+    const deckBase = deck ? cached('d|' + deck, () => base.filter((g) => g.myLegend === deck)) : base;
+    // Opponents of the selected deck, most matches first. An opponent this deck never met is not a valid selection.
+    const opponents = cached('o|' + (deck || '') + '|' + minute, () => {
+      const by = new Map();
+      for (const g of deckBase) if (g.oppLegend) { if (!by.has(g.oppLegend)) by.set(g.oppLegend, []); by.get(g.oppLegend).push(g); }
+      return [...by.entries()].map(([legend, gs]) => ({ legend, games: gs.length, matches: A.matches(gs, now).n }))
+        .sort((a, b) => b.matches - a.matches || b.games - a.games || a.legend.localeCompare(b.legend));
+    });
+    const opp = ui.opp && opponents.some((o) => o.legend === ui.opp) ? ui.opp : null;
+    const list = opp ? cached('l|' + (deck || '') + '|' + opp, () => deckBase.filter((g) => g.oppLegend === opp)) : deckBase;
+    const count = cached('c|' + (deck || '') + '|' + (opp || '') + '|' + minute, () => ({ matches: A.matches(list, now).n, games: list.length }));
+    const deckMatches = opp ? cached('cd|' + (deck || '') + '|' + minute, () => A.matches(deckBase, now).n) : count.matches;
     const panelDeck = pick(ui.panelDeck) || auto;
     const deckList = panelDeck ? cached('p|' + panelDeck, () => base.filter((g) => g.myLegend === panelDeck)) : [];
     return {
-      now, data, ui, base, decks, deck, deckFilter: pick(ui.deck), list, listNoDeck, panelDeck, deckList,
-      oppLegends: [...new Set(base.map((g) => g.oppLegend).filter(Boolean))].sort(),
+      now, data, ui, base, decks, deck, opp, opponents, deckMatches, count, list, panelDeck, deckList,
       issues: (data.meta && data.meta.issues) || [],
     };
   }
 
-  const api = { activeDeckLegend, createMemo, buildContext, ACTIVE_DECK_KEY };
+  const api = { activeDeckLegend, createMemo, buildContext, ACTIVE_DECK_KEY, ALL_DECKS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RAUI = Object.assign(root.RAUI || {}, api);
 })(typeof globalThis !== 'undefined' ? globalThis : this);

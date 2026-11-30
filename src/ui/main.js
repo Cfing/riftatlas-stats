@@ -11,7 +11,7 @@
   const ui = {
     mode: 'closed', // closed | panel | dash
     tab: 'overview', deck: null, panelDeck: null, opp: null, period: 'all',
-    cardSort: { k: 'iwd', dir: -1 }, cardMin: 5, openCard: null, oppCardLegend: null, page: 1,
+    cardSort: { k: 'iwd', dir: -1 }, cardMin: 5, openCard: null, page: 1,
     confirm: null, // pending destructive action: 'discard' | 'clear' | 'remove'
     confirmId: null, // the game a 'remove' confirmation is about
   };
@@ -35,18 +35,6 @@
 
   /* ------------------------------- render ------------------------------- */
   const NAV_ICON = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 13V7m4.5 6V3m4.5 10V9m3.5 4V5"/></svg>';
-
-  function filterBar(ctx) {
-    const deckNeeded = ui.tab === 'deck' || ui.tab === 'cards';
-    const deckOpts = (deckNeeded ? '' : `<option value="*">All decks</option>`) + ctx.decks.map((d) => `<option value="${U.esc(d.legend)}" ${d.legend === ctx.deck ? 'selected' : ''}>${U.esc(U.shortLegend(d.legend))} (${d.games.n})</option>`).join('');
-    const oppOpts = `<option value="*">All opponents</option>` + ctx.oppLegends.map((o) => `<option value="${U.esc(o)}" ${o === ui.opp ? 'selected' : ''}>${U.esc(U.shortLegend(o))}</option>`).join('');
-    const per = (v, l) => `<button class="${ui.period === v ? 'on' : ''}" data-a="period" data-v="${v}">${l}</button>`;
-    const hideDeck = ui.tab === 'matchups' || ui.tab === 'data';
-    return `<div class="filters">${hideDeck ? '' : `<label><span class="up">Deck</span><select class="sel" data-a="deck-filter" aria-label="Deck">${deckOpts}</select></label>`}
-      ${ui.tab === 'data' ? '' : `<label><span class="up">Opponent</span><select class="sel" data-a="opp" aria-label="Opponent">${oppOpts}</select></label>
-      <span class="seg" role="group" aria-label="Period">${per('7', '7 days')}${per('30', '30 days')}${per('all', 'All time')}</span>`}
-      <span class="sp"></span><span class="muted">${ctx.list.length} games</span></div>`;
-  }
 
   const CONFIRM = {
     discard: ['Remove games without play order?', 'Every finished game that has no play-order data is removed from this browser. The site’s history can bring them back, but they are dropped again unless "Keep games without play order" is ticked.', 'Remove games'],
@@ -73,7 +61,7 @@
     const tabs = U.TABS.map(([k, l]) => `<button class="tab ${ui.tab === k ? 'on' : ''}" role="tab" aria-selected="${ui.tab === k}" data-a="tab" data-v="${k}">${l}</button>`).join('');
     app.innerHTML = `<div class="scrim" data-a="scrim"><div class="dash" role="dialog" aria-label="RiftAtlas Stats">
       <div class="dash-hd"><span class="brand">◆ Stats</span><div class="tabs" role="tablist">${tabs}</div><button class="x" data-a="close" aria-label="Close">×</button></div>
-      ${filterBar(ctx)}${U.healthBanner(ctx.issues, ctx.env)}<div class="dash-bd" data-tab="${ui.tab}">${U.renderDashBody(ctx)}</div>${confirmDialog()}</div></div>`;
+      ${U.renderFilters(ctx)}${U.healthBanner(ctx.issues, ctx.env)}<div class="dash-bd" data-tab="${ui.tab}">${U.renderDashBody(ctx)}</div>${confirmDialog()}</div></div>`;
     const bd = shadow.querySelector('.dash-bd');
     if (keep && keep.tab === ui.tab && bd) bd.scrollTop = keep.top;
   }
@@ -99,12 +87,14 @@
       else { ui.mode = 'panel'; refresh(true); }
     },
     async 'ack-health'() { await S.ackHealth(); await refresh(); },
-    'open-dash'() { ui.mode = 'dash'; render(); },
+    'open-dash'() { openDash(); },
     close() { ui.mode = 'closed'; render(); },
     scrim(el, e) { if (e.target === el) { ui.mode = 'closed'; render(); } },
     'confirm-scrim'(el, e) { if (e.target === el) { ui.confirm = null; render(); } },
     tab(el) { ui.tab = el.dataset.v; ui.openCard = null; ui.page = 1; render(); },
-    'goto-deck'(el) { ui.deck = el.dataset.v; ui.tab = 'deck'; render(); },
+    'goto-deck'(el) { ui.deck = el.dataset.v; ui.opp = null; ui.tab = 'overview'; ui.openCard = null; ui.page = 1; render(); },
+    'goto-opp'(el) { ui.opp = el.dataset.v; ui.tab = 'overview'; ui.openCard = null; ui.page = 1; render(); },
+    'goto-matchup'(el) { ui.deck = el.dataset.v; ui.opp = el.dataset.o; ui.tab = 'overview'; ui.openCard = null; ui.page = 1; render(); },
     period(el) { ui.period = el.dataset.v; ui.page = 1; render(); },
     sort(el) { const k = el.dataset.v; ui.cardSort = ui.cardSort.k === k ? { k, dir: -ui.cardSort.dir } : { k, dir: k === 'name' ? 1 : -1 }; render(); },
     card(el) { ui.openCard = ui.openCard === el.dataset.v ? null : el.dataset.v; render(); },
@@ -126,11 +116,10 @@
     },
   };
   const changes = {
-    deck(el) { ui.panelDeck = el.value; ui.deck = null; render(); }, // simple panel
-    'deck-filter'(el) { ui.deck = el.value === '*' ? null : el.value; ui.openCard = null; ui.page = 1; render(); },
-    opp(el) { ui.opp = el.value === '*' ? null : el.value; ui.page = 1; render(); },
+    deck(el) { ui.panelDeck = el.value; render(); }, // simple panel
+    'deck-filter'(el) { ui.deck = el.value; ui.openCard = null; ui.page = 1; render(); },
+    opp(el) { ui.opp = el.value === '*' ? null : el.value; ui.openCard = null; ui.page = 1; render(); },
     cardmin(el) { ui.cardMin = parseInt(el.value, 10) || 1; render(); },
-    oppcards(el) { ui.oppCardLegend = el.value; render(); },
     keep(el) { setSetting('keepIncomplete', el.checked); },
   };
 
@@ -164,7 +153,7 @@
     // Same look as the neighbouring button, but not its identity: drop the class the site hooks behaviour on.
     btn.className = src.className.replace(/\bhub-game-history-trigger\b/g, '').replace(/\s+/g, ' ').trim();
     btn.innerHTML = NAV_ICON + ' <span>Stats</span>';
-    btn.addEventListener('click', () => { ui.mode = 'dash'; refresh(); });
+    btn.addEventListener('click', () => openDash());
     src.parentNode.insertBefore(btn, src);
   }
 
@@ -174,9 +163,19 @@
     if (ui.mode === 'closed') { if (!app.innerHTML) render(); return; }
     state.data = await S.read();
     const d = state.data;
-    const det = detect && ui.mode === 'panel' ? U.activeDeckLegend(localStorage, d.decks) : null; // read when the panel is opened
-    if (det) { state.detected = det; ui.panelDeck = null; } // opening the panel follows the deck selected in the lobby
+    if (detect) { // read when the panel or the dashboard is opened: they follow the deck selected in the lobby
+      const det = U.activeDeckLegend(localStorage, d.decks);
+      state.detected = det;
+      if (det && ui.mode === 'panel') ui.panelDeck = null;
+    }
     render();
+  }
+
+  /** Opens the dashboard on the selected deck: the panel's deck when coming from the panel, else the lobby's deck. */
+  async function openDash() {
+    const deck = ui.mode === 'panel' && state.data ? buildCtx().panelDeck : null; // null = follow the lobby deck
+    Object.assign(ui, { mode: 'dash', tab: 'overview', deck, opp: null, openCard: null, page: 1 });
+    await refresh(true);
   }
 
   /* Event driven only, no timers. The site is a single-page app: entering/leaving /game does not reload us. */

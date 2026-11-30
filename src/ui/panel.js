@@ -25,7 +25,7 @@
   /** ctx: { deck, deckList, decks, now } */
   function renderPanel(ctx) {
     const A_ = A();
-    const options = ctx.decks.map((d) => `<option value="${U.esc(d.legend)}" ${d.legend === ctx.deck ? 'selected' : ''}>${U.esc(U.shortLegend(d.legend))} · ${d.games.n}</option>`).join('');
+    const options = ctx.decks.map((d) => `<option value="${U.esc(d.legend)}" ${d.legend === ctx.deck ? 'selected' : ''}>${U.esc(U.shortLegend(d.legend))} · ${d.matches.n} ${d.matches.n === 1 ? 'match' : 'matches'}</option>`).join('');
     const head = `<div class="hd"><span class="brand">${'◆'} Stats</span>
       <select class="sel sp" data-a="deck" aria-label="Deck">${options}</select>
       <button class="btn gold sm" data-a="open-dash">Dashboard ↗</button><button class="x" data-a="close" aria-label="Close">×</button></div>${U.healthBanner(ctx.issues, ctx.env)}`;
@@ -48,8 +48,8 @@
     return head + `<div class="bd stack">
       <div>
         <div class="row" style="align-items:flex-end;gap:14px">
-          <div class="kpi"><div class="v ${U.tone(r.games)}" style="font-size:40px">${U.pct(r.games.wr)}</div></div>
-          <div style="padding-bottom:5px"><div><b>${U.rc(r.games)}</b> games</div><div class="faint" style="font-size:12px">${r.games.n < U.MIN_N ? 'small sample' : `95% interval ${U.pct(r.games.ci[0])}–${U.pct(r.games.ci[1])}`}</div></div>
+          <div class="kpi"><div class="v ${U.tone(r.matches)}" style="font-size:40px">${U.pct(r.matches.wr)}</div></div>
+          <div style="padding-bottom:5px"><div><b>${U.rc(r.matches)}</b> matches${r.matches.inferred ? ` · ${r.matches.inferred} unfinished` : ''}</div><div class="faint" style="font-size:12px">${!r.matches.ci || r.matches.n < U.MIN_N ? 'small sample' : `95% interval ${U.pct(r.matches.ci[0])}–${U.pct(r.matches.ci[1])}`}</div></div>
         </div>
         <div style="margin-top:10px">${U.dots(L, 20)}</div>
       </div>
@@ -63,7 +63,7 @@
       </div>
 
       <div class="grid g3">
-        <div><div class="up">Matches</div><div style="font-size:18px;font-weight:700;margin-top:3px">${U.rc(r.matches)}</div><div class="faint" style="font-size:12px">${U.pct(r.matches.wr)}${r.matches.inferred ? ` · ${r.matches.inferred} unfinished` : ''}</div></div>
+        <div><div class="up">Games</div><div style="font-size:18px;font-weight:700;margin-top:3px">${U.rc(r.games)}</div><div class="faint" style="font-size:12px">${U.pct(r.games.wr)}</div></div>
         <div><div class="up">Game 1</div><div style="font-size:18px;font-weight:700;margin-top:3px">${U.pct(r.bo3.game1.wr)}</div><div class="faint" style="font-size:12px">n=${r.bo3.game1.n}</div></div>
         <div><div class="up">Comeback</div><div style="font-size:18px;font-weight:700;margin-top:3px">${U.pct(r.bo3.comeback.wr)}</div><div class="faint" style="font-size:12px">after losing G1 · n=${r.bo3.comeback.n}</div></div>
       </div>

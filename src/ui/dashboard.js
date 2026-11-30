@@ -8,7 +8,7 @@
   const A = () => root.RAStats.analytics;
   const C = () => root.RAStats;
 
-  const TABS = [['overview', 'Overview'], ['deck', 'Deck'], ['cards', 'Cards'], ['matchups', 'Matchups'], ['games', 'Games'], ['data', 'Data']];
+  const TABS = [['overview', 'Overview'], ['cards', 'Cards'], ['matchups', 'Matchups'], ['games', 'Games'], ['data', 'Data']];
 
   const empty = (title, body) => `<div class="empty"><b>${title}</b>${body}</div>`;
   const heat = (r) => {
@@ -20,67 +20,102 @@
   };
 
   /* ------------------------------ overview ------------------------------ */
+  // The overview is the selected deck (against the selected opponent, if any); "All decks" is the cross-deck view.
+  const faintHd = (s) => `<span class="faint" style="text-transform:none;letter-spacing:0;font-weight:400">${s}</span>`;
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+  function kpis(r) {
+    const m = r.matches;
+    return [
+      U.kpi('Match win rate', U.pct(m.wr), U.tone(m), `${U.rc(m)} · ${plural(m.n, 'match', 'matches')}${m.inferred ? ` · ${m.inferred} unfinished` : ''}`),
+      U.kpi('Game win rate', U.pct(r.games.wr), U.tone(r.games), `${U.rc(r.games)} · ${plural(r.games.n, 'game', 'games')}`),
+      U.kpi('Going first', U.pct(r.first.wr), U.tone(r.first), `${U.rc(r.first)} · ${plural(r.first.n, 'game', 'games')}`),
+      U.kpi('Going second', U.pct(r.second.wr), U.tone(r.second), `${U.rc(r.second)} · ${plural(r.second.n, 'game', 'games')}`),
+      U.kpi('Play − draw', r.delta === null ? '–' : U.pp(r.delta), r.delta === null ? '' : (r.delta >= 0 ? 'good' : 'bad'), 'win rate on the play minus on the draw'),
+      U.kpi('Current streak', r.form.streak.type ? `${r.form.streak.n}${r.form.streak.type === 'win' ? 'W' : 'L'}` : '–', r.form.streak.type === 'win' ? 'good' : r.form.streak.type === 'loss' ? 'bad' : '', `last 10 games: ${U.rc(r.form.last10)}`),
+    ].join('');
+  }
+
   function overview(ctx) {
     const L = ctx.list;
     if (!L.length) return empty('No games match these filters', 'Change the deck, opponent or period above.');
     const r = A().deckReport(L, ctx.now);
-    const decks = A().deckTable(L);
-    const k = [
-      U.kpi('Game win rate', U.pct(r.games.wr), U.tone(r.games), `${U.rc(r.games)} · n=${r.games.n}`),
-      U.kpi('Match win rate', U.pct(r.matches.wr), U.tone(r.matches), `${U.rc(r.matches)}${r.matches.inferred ? ` · ${r.matches.inferred} unfinished` : ''}`),
-      U.kpi('Going first', U.pct(r.first.wr), U.tone(r.first), `${U.rc(r.first)} · n=${r.first.n}`),
-      U.kpi('Going second', U.pct(r.second.wr), U.tone(r.second), `${U.rc(r.second)} · n=${r.second.n}`),
-      U.kpi('Play − draw', r.delta === null ? '–' : U.pp(r.delta), r.delta === null ? '' : (r.delta >= 0 ? 'good' : 'bad'), 'win rate on the play minus on the draw'),
-      U.kpi('Current streak', r.form.streak.type ? `${r.form.streak.n}${r.form.streak.type === 'win' ? 'W' : 'L'}` : '–', r.form.streak.type === 'win' ? 'good' : r.form.streak.type === 'loss' ? 'bad' : '', `last 10: ${U.rc(r.form.last10)}`),
-    ].join('');
-    const rows = decks.map((d) => `<tr class="click" data-a="goto-deck" data-v="${U.esc(d.legend)}">
+    return ctx.deck ? deckView(ctx, r) : allDecksView(ctx, r);
+  }
+
+  function allDecksView(ctx, r) {
+    const L = ctx.list;
+    const rows = A().deckTable(L).map((d) => `<tr class="click" data-a="goto-deck" data-v="${U.esc(d.legend)}">
       <td class="l">${U.legendChip(U.shortLegend(d.legend), d.code, U.esc(d.legend.split(',')[1] ? d.legend.split(',').slice(1).join(',').trim() : ''))}</td>
-      <td>${d.games.n}<div class="sub">${U.pct(d.share)} of games</div></td>
-      <td>${U.wrCell(d.games)}</td><td>${U.wrCell(d.first, { noBar: true })}<div class="sub">${U.rc(d.first)}</div></td><td>${U.wrCell(d.second, { noBar: true })}<div class="sub">${U.rc(d.second)}</div></td>
-      <td>${U.rc(d.matches)}<div class="sub">${U.pct(d.matches.wr)}</div></td><td class="muted">${U.ago(d.lastPlayed, ctx.now)}</td></tr>`).join('');
+      <td>${d.matches.n}<div class="sub">${U.rc(d.matches)}</div></td><td>${U.wrCell(d.matches, { unit: 'matches' })}</td>
+      <td>${U.wrCell(d.games)}<div class="sub">${plural(d.games.n, 'game', 'games')} · ${U.rc(d.games)}</div></td>
+      <td>${U.wrCell(d.first, { noBar: true })}<div class="sub">${U.rc(d.first)}</div></td><td>${U.wrCell(d.second, { noBar: true })}<div class="sub">${U.rc(d.second)}</div></td>
+      <td class="muted">${U.ago(d.lastPlayed, ctx.now)}</td></tr>`).join('');
     return `<div class="stack">
-      <div class="grid g6">${k}</div>
-      <div class="card"><h3><span>Win rate trend</span><span class="faint" style="text-transform:none;letter-spacing:0;font-weight:400">solid: last 20 games · dashed: running total</span></h3>
+      <div class="grid g6">${kpis(r)}</div>
+      <div class="card"><h3><span>Win rate trend</span>${faintHd('solid: last 20 games · dashed: running total')}</h3>
         ${U.trendChart(r.trend)}<div style="margin-top:10px">${U.dots(L, 40)}</div></div>
-      <div class="card" style="padding:0"><h3 style="padding:14px 16px 0;margin-bottom:6px">Decks <span class="faint" style="text-transform:none;letter-spacing:0;font-weight:400">click a deck for details</span></h3>
-        <table class="t"><thead><tr><th>Deck</th><th>Games</th><th>Win rate</th><th>On the play</th><th>On the draw</th><th>Matches</th><th>Last played</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="card" style="padding:0"><h3 style="padding:14px 16px 0;margin-bottom:6px">Decks ${faintHd('click a deck for details')}</h3>
+        <table class="t"><thead><tr><th>Deck</th><th>Matches</th><th>Match win rate</th><th>Game win rate</th><th>On the play</th><th>On the draw</th><th>Last played</th></tr></thead><tbody>${rows}</tbody></table></div>
     </div>`;
   }
 
-  /* -------------------------------- deck -------------------------------- */
-  function deckTab(ctx) {
-    if (!ctx.deck) return empty('Choose a deck', 'Pick a deck in the filter bar above.');
+  /** How the selected deck's cards do against the selected opponent, and what that opponent plays. */
+  function versusCards(ctx) {
+    const cr = A().cardReport(ctx.list);
+    const imp = A().cardImpact(cr);
+    const oppShort = U.esc(U.shortLegend(ctx.opp));
+    const line = (c, tone) => {
+      const thin = Math.min(c.gih.n, c.gns.n) < 5;
+      return `<div class="row" style="margin:6px 0" title="${U.esc(`${c.name}: ${U.pct(c.gih.wr)} with a copy in hand (${plural(c.gih.n, 'game', 'games')}), ${U.pct(c.gns.wr)} without (${plural(c.gns.n, 'game', 'games')})`)}">${U.art(c.code, 'sm')}
+        <div class="sp" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${U.esc(c.name)}</div>
+        <span class="faint nowrap">${c.gih.n} / ${c.gns.n}</span><span class="${tone} ${thin ? 'dim' : ''}"><b>${U.pp(c.diff)}</b></span></div>`;
+    };
+    const none = '<div class="faint" style="font-size:12.5px">None yet</div>';
+    let impact;
+    if (!cr.games) impact = empty('No card data against this opponent yet', 'Cards are recorded live while you play.');
+    else if (!imp.eligible) impact = '<div class="faint" style="font-size:12.5px;padding:6px 0">No card has two games with it in hand and two without yet.</div>';
+    else impact = `<div class="grid g2">
+        <div><div class="up" style="margin-bottom:4px">Helps</div>${imp.best.length ? imp.best.map((c) => line(c, 'good')).join('') : none}</div>
+        <div><div class="up" style="margin-bottom:4px">Hurts</div>${imp.worst.length ? imp.worst.map((c) => line(c, 'bad')).join('') : none}</div></div>`;
+    const oc = A().opponentCards(ctx.list, ctx.opp);
+    const rows = oc.rows.slice(0, 8).map((r) => `<tr><td class="l">${U.esc(r.name)}</td><td>${r.seen}</td><td>${U.pct(r.share)}</td><td>${U.wrCell(r.mine, { noBar: true })}<span class="sub"> ${U.rc(r.mine)}</span></td></tr>`).join('');
+    return `<div class="grid g2">
+      <div class="card"><h3><span>Your cards against ${oppShort}</span><button class="btn sm" data-a="tab" data-v="cards">All cards ›</button></h3>${impact}
+        <div class="note" style="margin-top:8px">Win rate with a copy in hand minus without, over ${plural(cr.games, 'game', 'games')} with card data. The two numbers on each row are the games on each side; faded rows have fewer than 5. A hint, not proof.</div></div>
+      <div class="card" style="padding:0"><h3 style="padding:14px 16px 0;margin-bottom:6px"><span>Cards ${oppShort} plays</span><button class="btn sm" data-a="tab" data-v="matchups">More ›</button></h3>
+        ${oc.games ? `<table class="t"><thead><tr><th>Card</th><th>Games</th><th>Share</th><th>Your record</th></tr></thead><tbody>${rows}</tbody></table>
+          <div class="note" style="padding:8px 16px 12px">${plural(oc.games, 'game', 'games')} with play data. Only played cards are visible.</div>` : empty('No play data yet', 'Opponent cards are recorded live.')}</div>
+    </div>`;
+  }
+
+  function deckView(ctx, r) {
     const L = ctx.list;
-    if (!L.length) return empty('No games match these filters', 'Change the opponent or period above.');
-    const r = A().deckReport(L, ctx.now);
     const first = L[L.length - 1];
-    const mm = r.matchups.map((m) => `<tr>
-      <td class="l">${U.legendChip(U.shortLegend(m.legend), m.code)}</td><td>${m.all.n}<div class="sub">${U.pct(m.share)}</div></td>
-      <td>${U.wrCell(m.all)}</td><td>${m.first.n ? U.wrCell(m.first, { noBar: true }) + `<div class="sub">${U.rc(m.first)}</div>` : '<span class="faint">–</span>'}</td>
+    const oppCode = ctx.opp ? (L.find((g) => g.oppLegendCode) || {}).oppLegendCode : null;
+    const title = U.esc(ctx.deck) + (ctx.opp ? ` <span class="faint">vs</span> ${U.esc(ctx.opp)}` : '');
+    const mm = r.matchups.map((m) => `<tr${m.legend === 'Unknown' ? '' : ` class="click" data-a="goto-opp" data-v="${U.esc(m.legend)}"`}>
+      <td class="l">${U.legendChip(U.shortLegend(m.legend), m.code)}</td><td>${m.matches.n}<div class="sub">${U.rc(m.matches)}</div></td><td>${U.wrCell(m.matches, { unit: 'matches' })}</td>
+      <td>${U.wrCell(m.all, { noBar: true })}<div class="sub">${plural(m.all.n, 'game', 'games')} · ${U.rc(m.all)}</div></td>
+      <td>${m.first.n ? U.wrCell(m.first, { noBar: true }) + `<div class="sub">${U.rc(m.first)}</div>` : '<span class="faint">–</span>'}</td>
       <td>${m.second.n ? U.wrCell(m.second, { noBar: true }) + `<div class="sub">${U.rc(m.second)}</div>` : '<span class="faint">–</span>'}</td></tr>`).join('');
     const mull = r.mulligans.some((m) => m.n) ? r.mulligans.map((m) => `<div class="row" style="margin:7px 0"><div style="width:96px" class="muted">${m.cards === 0 ? 'Kept all' : `Redrew ${m.cards}`}</div><div class="sp">${U.wrCell(m)}</div><div class="faint" style="width:60px;text-align:right">n=${m.n}</div></div>`).join('')
       : '<div class="faint">Recorded from new games.</div>';
     return `<div class="stack">
-      <div class="card row" style="gap:16px">${U.art(first.myLegendCode, 'lg')}
-        <div class="sp"><h2 style="font-size:22px">${U.esc(ctx.deck)}</h2><div class="muted" style="margin:3px 0 8px">${r.games.n} games · ${r.matches.n} matches · last played ${U.ago(first.startedAt, ctx.now)}</div>${U.dots(L, 30)}</div></div>
-      <div class="grid g6">
-        ${U.kpi('Game win rate', U.pct(r.games.wr), U.tone(r.games), `${U.rc(r.games)}${r.games.ci ? ` · ${U.pct(r.games.ci[0])}–${U.pct(r.games.ci[1])}` : ''}`)}
-        ${U.kpi('Match win rate', U.pct(r.matches.wr), U.tone(r.matches), `${U.rc(r.matches)}${r.matches.inferred ? ` · ${r.matches.inferred} unfinished` : ''}`)}
-        ${U.kpi('Going first', U.pct(r.first.wr), U.tone(r.first), `${U.rc(r.first)} · n=${r.first.n}`)}
-        ${U.kpi('Going second', U.pct(r.second.wr), U.tone(r.second), `${U.rc(r.second)} · n=${r.second.n}`)}
-        ${U.kpi('Play − draw', r.delta === null ? '–' : U.pp(r.delta), r.delta === null ? '' : (r.delta >= 0 ? 'good' : 'bad'), 'on the play minus on the draw')}
-        ${U.kpi('Streak', r.form.streak.type ? `${r.form.streak.n}${r.form.streak.type === 'win' ? 'W' : 'L'}` : '–', r.form.streak.type === 'win' ? 'good' : r.form.streak.type === 'loss' ? 'bad' : '', `last 10: ${U.rc(r.form.last10)}`)}
-      </div>
+      <div class="card row" style="gap:16px">${U.art(first.myLegendCode, 'lg')}${ctx.opp ? U.art(oppCode, 'lg') : ''}
+        <div class="sp"><h2 style="font-size:22px">${title}</h2><div class="muted" style="margin:3px 0 8px">${plural(r.matches.n, 'match', 'matches')} · ${plural(r.games.n, 'game', 'games')} · last played ${U.ago(first.startedAt, ctx.now)}</div>${U.dots(L, 30)}</div></div>
+      <div class="grid g6">${kpis(r)}</div>
+      ${ctx.opp ? versusCards(ctx) : ''}
       <div class="grid g13">
-        <div class="card"><h3><span>Win rate trend</span><span class="faint" style="text-transform:none;letter-spacing:0;font-weight:400">last 20 games</span></h3>${U.trendChart(r.trend, { h: 210 })}</div>
+        <div class="card"><h3><span>Win rate trend</span>${faintHd('last 20 games')}</h3>${U.trendChart(r.trend, { h: 210 })}</div>
         <div class="card"><h3>Best of three</h3>
           ${U.compareBars([{ label: 'Game 1', r: r.bo3.game1 }, { label: 'Games 2–3', r: r.bo3.postBoard }])}
           <div class="row" style="margin:7px 0"><div style="width:96px" class="muted">Comeback</div><div class="sp">${U.wrCell({ ...r.bo3.comeback, l: r.bo3.comeback.n - r.bo3.comeback.w, ci: null })}</div><div class="faint" style="width:70px;text-align:right">n=${r.bo3.comeback.n}</div></div>
           <div class="row" style="margin:7px 0"><div style="width:96px" class="muted">Closeout</div><div class="sp">${U.wrCell({ ...r.bo3.closeout, l: r.bo3.closeout.n - r.bo3.closeout.w, ci: null })}</div><div class="faint" style="width:70px;text-align:right">n=${r.bo3.closeout.n}</div></div>
           <div class="note" style="margin-top:8px">Comeback = match won after losing game 1. Closeout = match won after winning game 1.<br>After a loss you pick the turn order: you chose to go first <b class="gold">${U.pct(r.bo3.choice.pct)}</b> of the time (n=${r.bo3.choice.n}).</div></div>
       </div>
-      <div class="card" style="padding:0"><h3 style="padding:14px 16px 0;margin-bottom:6px">Against each opponent legend</h3>
-        <table class="t"><thead><tr><th>Opponent</th><th>Games</th><th>Win rate</th><th>On the play</th><th>On the draw</th></tr></thead><tbody>${mm}</tbody></table></div>
+      ${ctx.opp ? '' : `<div class="card" style="padding:0"><h3 style="padding:14px 16px 0;margin-bottom:6px">Against each opponent legend ${faintHd('click one for your cards against it')}</h3>
+        <table class="t"><thead><tr><th>Opponent</th><th>Matches</th><th>Match win rate</th><th>Game win rate</th><th>On the play</th><th>On the draw</th></tr></thead><tbody>${mm}</tbody></table></div>`}
       <div class="grid g3">
         <div class="card"><h3>Mulligans</h3>${mull}<div class="note" style="margin-top:6px">Win rate by number of cards redrawn.</div></div>
         <div class="card"><h3>Game length</h3>
@@ -108,7 +143,7 @@
   }
 
   function cardsTab(ctx) {
-    if (!ctx.deck) return empty('Choose a deck', 'Card statistics are per deck. Pick one in the filter bar above.');
+    if (!ctx.deck) return empty('Choose a deck', 'Card statistics are per deck. Pick one under "Your deck" above.');
     const cr = A().cardReport(ctx.list);
     const head = `<details class="def card"><summary>How to read these numbers</summary><dl>
       <dt>Seen</dt><dd>Share of games with the card in your deck where a copy was in your hand (kept opening hand or drawn).</dd>
@@ -143,7 +178,7 @@
       </div></td></tr>`;
     }).join('');
     return `<div class="stack">${head}
-      <div class="row wrap"><span class="muted">${cr.games} games with card data</span><span class="sp"></span>
+      <div class="row wrap"><span class="muted">${cr.games} games with card data${ctx.opp ? ` against ${U.esc(U.shortLegend(ctx.opp))}` : ''}</span><span class="sp"></span>
         <label class="row muted">Show cards with at least
           <select class="sel" data-a="cardmin">${[1, 3, 5, 10, 20].map((n) => `<option value="${n}" ${n === min ? 'selected' : ''}>${n} game${n === 1 ? '' : 's'}</option>`).join('')}</select></label></div>
       <div class="card" style="padding:0"><table class="t"><thead><tr>${th('name', 'Card')}${th('n', 'Games', 'Games with the card in the deck')}${th('seen', 'Seen', 'Share of games where a copy reached your hand')}${th('gih', 'Win % in hand', 'Games in hand')}${th('gns', 'Win % not seen', 'Games not seen')}${th('iwd', 'Boost when drawn', 'Win rate when drawn later minus when not seen')}</tr></thead>
@@ -153,28 +188,28 @@
 
   /* ------------------------------- matchups ------------------------------- */
   function matchupsTab(ctx) {
-    const L = ctx.listNoDeck;
-    if (!L.length) return empty('No games match these filters', 'Change the opponent or period above.');
-    const m = A().matrix(L);
+    const L = ctx.base;
+    if (!L.length) return empty('No games in this period', 'Change the period above.');
+    const m = A().matrix(L, ctx.now);
     const cols = m.opp.slice(0, 12);
     const grid = `<div class="scroll-x"><div class="heat" style="grid-template-columns:170px repeat(${cols.length},minmax(60px,1fr));min-width:${170 + cols.length * 64}px">
-      <div></div>${cols.map((o) => `<div class="h" title="${U.esc(o)}">${U.esc(U.shortLegend(o))}</div>`).join('')}
-      ${m.mine.map((me) => `<div class="r">${U.art((L.find((g) => g.myLegend === me) || {}).myLegendCode, 'sm')}<span>${U.esc(U.shortLegend(me))}</span></div>${cols.map((o) => {
+      <div></div>${cols.map((o) => `<div class="h" title="${U.esc(o)}"${o === ctx.opp ? ' style="color:var(--text)"' : ''}>${U.esc(U.shortLegend(o))}</div>`).join('')}
+      ${m.mine.map((me) => `<div class="r"${me === ctx.deck ? ' style="color:var(--text)"' : ''}>${U.art((L.find((g) => g.myLegend === me) || {}).myLegendCode, 'sm')}<span>${U.esc(U.shortLegend(me))}</span></div>${cols.map((o) => {
         const c = m.cell(me, o);
-        return `<div class="c" style="${heat(c)}" title="${U.esc(`${U.shortLegend(me)} vs ${U.shortLegend(o)}: ${U.rc(c)} (${c.n} games)`)}">${c.n ? U.pct(c.wr) + `<small>${U.rc(c)}</small>` : '<span class="faint">–</span>'}</div>`;
+        const sel = me === ctx.deck && o === ctx.opp ? ';outline:1px solid var(--cyan2);outline-offset:-1px' : '';
+        const go = c.n ? ` data-a="goto-matchup" data-v="${U.esc(me)}" data-o="${U.esc(o)}"` : '';
+        return `<div class="c"${go} style="${heat(c)}${sel}${c.n ? ';cursor:pointer' : ''}" title="${U.esc(`${U.shortLegend(me)} vs ${U.shortLegend(o)}: ${U.rc(c)} (${plural(c.n, 'match', 'matches')})`)}">${c.n ? U.pct(c.wr) + `<small>${U.rc(c)}</small>` : '<span class="faint">–</span>'}</div>`;
       }).join('')}`).join('')}</div></div>`;
-    // opponent cards
-    const oppLegends = m.opp;
-    const pick = ctx.ui.oppCardLegend && oppLegends.includes(ctx.ui.oppCardLegend) ? ctx.ui.oppCardLegend : oppLegends[0];
-    const oc = A().opponentCards(L, pick);
+    // cards the opponents play, for the selected deck and opponent
+    const oc = A().opponentCards(ctx.list, ctx.opp);
+    const scope = `${ctx.deck ? U.esc(U.shortLegend(ctx.deck)) : 'all your decks'} against ${ctx.opp ? U.esc(U.shortLegend(ctx.opp)) : 'all opponents'}`;
     const rows = oc.rows.slice(0, 30).map((r) => `<tr><td class="l">${U.esc(r.name)}</td><td>${r.seen}</td><td>${U.pct(r.share)}</td><td>${U.wrCell(r.mine)}<div class="sub">${U.rc(r.mine)}</div></td></tr>`).join('');
     return `<div class="stack">
-      <div class="card"><h3><span>Win rate by matchup</span><span class="faint" style="text-transform:none;letter-spacing:0;font-weight:400">your decks (rows) against their legend (columns)</span></h3>${grid}
-        <div class="note" style="margin-top:10px">Green = you win more than half, red = fewer. Faded cells have few games.</div></div>
-      <div class="card" style="padding:0"><h3 style="padding:14px 16px 0;margin-bottom:6px"><span>Cards your opponents play</span>
-          <label class="row" style="text-transform:none;letter-spacing:0;font-weight:400"><span class="muted">Opponent</span><select class="sel" data-a="oppcards">${oppLegends.map((o) => `<option value="${U.esc(o)}" ${o === pick ? 'selected' : ''}>${U.esc(U.shortLegend(o))}</option>`).join('')}</select></label></h3>
+      <div class="card"><h3><span>Win rate by matchup</span>${faintHd('your decks (rows) against their legend (columns), by match · click a cell to open it')}</h3>${grid}
+        <div class="note" style="margin-top:10px">Green = you win more than half, red = fewer. Faded cells have few matches.</div></div>
+      <div class="card" style="padding:0"><h3 style="padding:14px 16px 0;margin-bottom:6px"><span>Cards your opponents play</span>${faintHd(scope)}</h3>
         ${oc.games ? `<table class="t"><thead><tr><th>Card</th><th>Seen in games</th><th>Share of games</th><th>Your record when seen</th></tr></thead><tbody>${rows}</tbody></table>
-          <div class="note" style="padding:10px 16px 14px">${oc.games} games with play data. Only cards that were played are visible; this is frequency, not a claim that a card caused the result.</div>` : empty('No play data yet', 'Opponent cards are recorded live with the new version of the extension.')}</div>
+          <div class="note" style="padding:10px 16px 14px">${plural(oc.games, 'game', 'games')} with play data. Only cards that were played are visible; this is frequency, not a claim that a card caused the result.</div>` : empty('No play data yet', 'Opponent cards are recorded live with the new version of the extension.')}</div>
     </div>`;
   }
 
@@ -212,7 +247,8 @@
         <label class="row" style="margin:8px 0"><input type="checkbox" data-a="keep" ${d.settings.keepIncomplete ? 'checked' : ''}> Keep games without play order (normally dropped)</label>
         <div style="margin-top:14px" class="row wrap"><button class="btn" data-a="discard">Remove games without play order now</button><button class="btn danger" data-a="clear">Delete all data</button></div></div>
       <div class="card" style="grid-column:1/-1"><h3>Definitions</h3><details class="def" open><summary>What the numbers mean</summary><dl>
-        <dt>Win rate</dt><dd>Wins divided by finished games, with a 95% interval (Wilson). Dimmed numbers have fewer than ${U.MIN_N} games.</dd>
+        <dt>Match win rate</dt><dd>Matches won divided by matches finished: a best-of-three counts once, whatever its number of games. This is the headline number everywhere.</dd>
+        <dt>Game win rate</dt><dd>Games won divided by games finished. Both have a 95% interval (Wilson); dimmed numbers have fewer than ${U.MIN_N} in the sample.</dd>
         <dt>Unfinished game / match</dt><dd>Opponent left and nobody reported a result: decided by the standing. Tied or ahead = win, behind = loss. Marked with ~.</dd>
         <dt>On the play / draw</dt><dd>Win rate when you went first / second. Game 1 order is random; after a loss you choose.</dd>
         <dt>Comeback / closeout</dt><dd>Matches won after losing / winning game 1.</dd>
@@ -222,10 +258,26 @@
     </div>`;
   }
 
+  /** The selection bar above every tab: your deck, the opponent, the period. Counts are matches. */
+  function renderFilters(ctx) {
+    const ui = ctx.ui;
+    if (ui.tab === 'data') return '';
+    const matches = (n) => `${n} ${n === 1 ? 'match' : 'matches'}`;
+    const deckOpts = `<option value="${'*'}" ${ctx.deck === null ? 'selected' : ''}>All decks</option>` +
+      ctx.decks.map((d) => `<option value="${U.esc(d.legend)}" ${d.legend === ctx.deck ? 'selected' : ''}>${U.esc(U.shortLegend(d.legend))} · ${matches(d.matches.n)}</option>`).join('');
+    const oppOpts = `<option value="*" ${ctx.opp === null ? 'selected' : ''}>All opponents · ${matches(ctx.deckMatches)}</option>` +
+      ctx.opponents.map((o) => `<option value="${U.esc(o.legend)}" ${o.legend === ctx.opp ? 'selected' : ''}>${U.esc(U.shortLegend(o.legend))} · ${matches(o.matches)}</option>`).join('');
+    const per = (v, l) => `<button class="${ui.period === v ? 'on' : ''}" data-a="period" data-v="${v}">${l}</button>`;
+    return `<div class="filters">
+      <label><span class="up">Your deck</span><select class="sel" data-a="deck-filter" aria-label="Your deck">${deckOpts}</select></label>
+      <label><span class="up">vs</span><select class="sel" data-a="opp" aria-label="Opponent">${oppOpts}</select></label>
+      <span class="seg" role="group" aria-label="Period">${per('7', '7 days')}${per('30', '30 days')}${per('all', 'All time')}</span>
+      <span class="sp"></span><span class="muted">${matches(ctx.count.matches)} · ${ctx.count.games} ${ctx.count.games === 1 ? 'game' : 'games'}</span></div>`;
+  }
+
   /** ctx: see main.js. Returns the tab body HTML. */
   function renderDashBody(ctx) {
     switch (ctx.ui.tab) {
-      case 'deck': return deckTab(ctx);
       case 'cards': return cardsTab(ctx);
       case 'matchups': return matchupsTab(ctx);
       case 'games': return gamesTab(ctx);
@@ -234,5 +286,5 @@
     }
   }
 
-  root.RAUI = Object.assign(root.RAUI || {}, { TABS, renderDashBody });
+  root.RAUI = Object.assign(root.RAUI || {}, { TABS, renderDashBody, renderFilters });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

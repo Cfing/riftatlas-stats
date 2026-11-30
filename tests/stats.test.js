@@ -149,6 +149,36 @@ test('opponentCards: seen per game once, ignores tokens/hidden, shows my record'
   assert.equal(A.opponentCards(games).games, 3);
 });
 
+test('cardImpact: in hand minus not seen, needs games on both sides, ranks both ends', () => {
+  const g = (result, open) => G({ result, deck: DECK, hand: hand(open, []) });
+  const games = [
+    g('win', ['Alpha']), g('win', ['Alpha']), g('loss', ['Alpha']), // Alpha in hand: 2-1
+    g('loss', []), g('loss', []), g('win', []),                     // Alpha not seen: 1-2
+    g('win', ['Beta']), g('win', ['Beta']),                          // Beta in hand: 2-0, not seen: 1-2... (from the rows above)
+  ];
+  const r = A.cardImpact(A.cardReport(games), { minSide: 2 });
+  const alpha = r.best.find((c) => c.name === 'Alpha');
+  assert.ok(alpha);
+  near(alpha.diff, alpha.gih.wr - alpha.gns.wr);
+  assert.ok(alpha.diff > 0 && alpha.gih.n >= 2 && alpha.gns.n >= 2);
+  assert.equal(A.cardImpact(A.cardReport(games), { minSide: 99 }).eligible, 0);
+  assert.ok(r.best.every((c) => c.diff > 0) && r.worst.every((c) => c.diff < 0));
+});
+
+test('deckReport matchups carry the match record per opponent', () => {
+  const games = [
+    G({ result: 'win', series: 'A', gameNumber: 1, opp: 'X', seriesResult: 'win' }), G({ result: 'loss', series: 'A', gameNumber: 2, opp: 'X', seriesResult: 'win' }), G({ result: 'win', series: 'A', gameNumber: 3, opp: 'X', seriesResult: 'win' }),
+    G({ result: 'loss', series: 'B', gameNumber: 1, opp: 'Y', seriesResult: 'loss' }), G({ result: 'loss', series: 'B', gameNumber: 2, opp: 'Y', seriesResult: 'loss' }),
+  ];
+  const r = A.deckReport(games);
+  const x = r.matchups.find((m) => m.legend === 'X');
+  assert.equal(x.all.n, 3);
+  assert.deepEqual([x.matches.w, x.matches.l, x.matches.n], [1, 0, 1]);
+  const y = r.matchups.find((m) => m.legend === 'Y');
+  assert.deepEqual([y.matches.w, y.matches.l], [0, 1]);
+  assert.deepEqual([A.matrix(games).cell('Nasus', 'X').n, A.matrix(games).cell('Nasus', 'Y').n], [1, 1]);
+});
+
 test('matrix and deckTable aggregate by legend', () => {
   const games = [G({ result: 'win', my: 'A', opp: 'X' }), G({ result: 'loss', my: 'A', opp: 'X' }), G({ result: 'win', my: 'B', opp: 'X' })];
   const m = A.matrix(games);

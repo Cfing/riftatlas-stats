@@ -9,14 +9,14 @@ Everything stays in your browser. Open source, unofficial, not affiliated with R
 Win rate with interval, going first vs second, match record, game 1 and comeback rates, best / toughest
 matchups, and the cards that help or hurt when drawn.
 
-**Dashboard** (the *Stats* entry next to "History & Replays"): Overview, Deck, Cards, Matchups, Games, Data.
+**Dashboard** (the *Stats* entry next to "History & Replays"): Overview, Cards, Matchups, Games, Data. It opens on the deck selected in the lobby; "Your deck" and "vs" (opponent) above the tabs apply to every tab, and every count there is in matches.
 
-- **Deck performance**: game and match win rate (95% intervals), on the play / on the draw, Best-of-three
+- **Deck performance** (Overview): match win rate first, then game win rate (95% intervals), on the play / on the draw, Best-of-three
   breakdown (game 1, post-board, comeback, closeout, your turn-order choice), trend, mulligans, game length.
 - **Card performance** (cards you held, no assumptions about what they did): win rate in hand, not seen,
   opening hand vs drawn later, by copies seen (0 / 1 / 2 / 3+), boost when drawn with a significance test,
-  and every one of those against a specific opponent legend.
-- **Matchups**: your decks x their legends heatmap, plus the cards your opponents play.
+  and every one of those against a specific opponent legend. Choosing an opponent also puts the cards that help or hurt against it on the Overview.
+- **Matchups**: your decks x their legends heatmap by match (click a cell to open that matchup), plus the cards your opponents play.
 - **Opponent's hand** (on the board, during a game): if your opponent shows their hand and then hides it, the cards they held are
   drawn face-up on their hand until they play them or show the hand again. Hover a drawn card and press the round button to
   take it off when you know it left his hand (for example you discarded it).

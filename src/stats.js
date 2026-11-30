@@ -125,6 +125,7 @@
     const played = list.filter((g) => Array.isArray(g.plays));
     const share = (rows) => rows.map((r) => ({
       ...r, share: list.length ? r.all.n / list.length : 0,
+      matches: matches(list.filter((g) => (g.oppLegend || 'Unknown') === r.legend), now),
       code: (list.find((g) => g.oppLegend === r.legend && g.oppLegendCode) || {}).oppLegendCode || null,
     }));
 
@@ -197,6 +198,23 @@
     return { games: games.length, rows };
   }
 
+  /**
+   * Cards ranked by how the games went when a copy was in hand versus when it never was (win rate in hand minus not
+   * seen). Needs `minSide` games on each side; narrow selections (one deck against one opponent) have few games, so the
+   * sample sizes travel with every row and nothing is called significant here. Returns { best, worst } (up to `top` each).
+   */
+  function cardImpact(report, { minSide = 2, top = 5 } = {}) {
+    const rows = report.rows
+      .filter((r) => r.gih.n >= minSide && r.gns.n >= minSide)
+      .map((r) => ({ name: r.name, code: r.code, gih: r.gih, gns: r.gns, diff: r.gih.wr - r.gns.wr }));
+    const size = (r) => r.gih.n + r.gns.n;
+    return {
+      best: rows.filter((r) => r.diff > 0).sort((a, b) => b.diff - a.diff || size(b) - size(a) || a.name.localeCompare(b.name)).slice(0, top),
+      worst: rows.filter((r) => r.diff < 0).sort((a, b) => a.diff - b.diff || size(b) - size(a) || a.name.localeCompare(b.name)).slice(0, top),
+      eligible: rows.length,
+    };
+  }
+
   /** One card against each opponent legend (games in hand vs not seen). */
   function cardVsLegend(list, cardName) {
     const out = [];
@@ -229,8 +247,8 @@
 
   /* ----------------------------- matrix / log ----------------------------- */
 
-  /** My legends (rows) x opponent legends (columns), cell = record. */
-  function matrix(list) {
+  /** My legends (rows) x opponent legends (columns), cell = match record (a best-of-three counts once). */
+  function matrix(list, now = Date.now()) {
     const mine = [...byKey(list, (g) => g.myLegend).keys()];
     const opp = [...byKey(list, (g) => g.oppLegend).entries()].sort((a, b) => b[1].length - a[1].length).map(([k]) => k);
     const cells = {};
@@ -240,7 +258,7 @@
     }
     return {
       mine, opp,
-      cell: (a, b) => rec(cells[a + '\u0001' + b] || []),
+      cell: (a, b) => matches(cells[a + '\u0001' + b] || [], now),
     };
   }
 
@@ -270,7 +288,7 @@
   const deckReportCached = memoByList(deckReport, (now) => Math.floor((now || Date.now()) / 60000));
   const cardReportCached = memoByList(cardReport, (o) => (o && o.oppLegend) || '');
 
-  const api = { twoProp, phi, deckTable, deckReport: deckReportCached, matches, trend, cardReport: cardReportCached, cardVsLegend, cardGames, opponentCards, matrix, gameLog };
+  const api = { twoProp, phi, deckTable, deckReport: deckReportCached, matches, trend, cardReport: cardReportCached, cardImpact, cardVsLegend, cardGames, opponentCards, matrix, gameLog };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RAStats.analytics = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
