@@ -6,7 +6,7 @@
   const U = root.RAUI;
   const A = () => root.RAStats.analytics;
 
-  const MIN_CARD_SIDE = 5; // matches on each side before a card "boost" is shown in the simple view
+  const MIN_CARD_SIDE = 5; // games on each side before a card "boost" is shown in the simple view
 
   function matchupLines(rows, tone) {
     if (!rows.length) return '<div class="faint" style="font-size:12.5px">None yet</div>';
@@ -19,7 +19,7 @@
     if (!rows.length) return '<div class="faint" style="font-size:12.5px">Not enough matches yet</div>';
     return rows.map((r) => `<div class="row" style="margin:6px 0">${U.art(r.code, 'sm')}
       <div class="sp" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${U.esc(r.name)}</div>
-      <span class="${tone} ${r.iwd.significant ? '' : 'dim'}" title="Match win rate when drawn later minus match win rate when not drawn. ${r.iwd.significant ? 'Statistically significant.' : 'Not statistically significant yet.'}">${U.pp(r.iwd.diff)}${r.iwd.significant ? ' <span class="sig">●</span>' : ''}</span></div>`).join('');
+      <span class="${tone} ${r.iwd.significant ? '' : 'dim'}" title="Win rate when drawn later minus win rate when not drawn. ${r.iwd.significant ? 'Statistically significant.' : 'Not statistically significant yet.'}">${U.pp(r.iwd.diff)}${r.iwd.significant ? ' <span class="sig">●</span>' : ''}</span></div>`).join('');
   }
 
   /** ctx: { deck, deckList, decks, now } */
@@ -34,7 +34,7 @@
     }
     const L = ctx.deckList;
     const r = A_.deckReport(L, ctx.now);
-    const cards = A_.cardReport(L, { now: ctx.now });
+    const cards = A_.cardReport(L);
     const eligible = cards.rows.filter((c) => c.iwd && c.gd.n >= MIN_CARD_SIDE && c.gns.n >= MIN_CARD_SIDE);
     const best = eligible.filter((c) => c.iwd.diff > 0).sort((a, b) => b.iwd.diff - a.iwd.diff).slice(0, 3);
     const worst = eligible.filter((c) => c.iwd.diff < 0).sort((a, b) => a.iwd.diff - b.iwd.diff).slice(0, 3);
@@ -76,8 +76,8 @@
       <div><div class="up" style="margin-bottom:2px">Card impact</div>
         ${eligible.length ? `${best.length ? `<div class="faint" style="font-size:11.5px;margin-top:6px">Helps when drawn</div>${cardLines(best, 'good')}` : ''}
           ${worst.length ? `<div class="faint" style="font-size:11.5px;margin-top:8px">Hurts when drawn</div>${cardLines(worst, 'bad')}` : ''}
-          <div class="faint" style="font-size:11.5px;margin-top:8px">Match win rate when drawn later vs never seen. ● = statistically significant.</div>`
-          : `<div class="faint" style="font-size:12.5px">Card stats appear once cards have ${MIN_CARD_SIDE}+ matches on both sides (${cards.matches} match${cards.matches === 1 ? '' : 'es'} with card data so far).</div>`}
+          <div class="faint" style="font-size:11.5px;margin-top:8px">Win rate (per game) when drawn later vs never seen. ● = statistically significant.</div>`
+          : `<div class="faint" style="font-size:12.5px">Card stats appear once cards have ${MIN_CARD_SIDE}+ games on both sides (${cards.games} game${cards.games === 1 ? '' : 's'} with card data so far).</div>`}
       </div>
     </div>`;
   }

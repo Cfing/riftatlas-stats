@@ -88,9 +88,9 @@ const first = (room, at, iWentFirst, extra = {}) => ({
     const list = C.filterGames(games, { richOnly: true });
     assert.equal(list.length, 2);
     const cards = t.ctx.RAStats.analytics.cardReport(list);
-    assert.equal(cards.matches, 1, 'two games of one best-of-three are one match');
+    assert.equal(cards.games, 2, 'cards count games');
     const defy = cards.rows.find((r) => r.name === 'Defy');
-    assert.deepEqual([defy.oh.n, defy.gns.n], [1, 0], 'seen in game 1, so seen in the match');
+    assert.deepEqual([defy.oh.n, defy.gns.n], [1, 1], 'in the opening hand of game 1, not seen in game 2');
   });
 
   await test('order of arrival does not matter: the game is listed as in progress first, live data after', async () => {

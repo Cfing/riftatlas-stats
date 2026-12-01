@@ -2,7 +2,7 @@
  * RiftAtlas Stats+ - analytics (pure functions). Definitions: docs/statistics.md
  * Input is always a list of game records (already filtered, chronological), see core.js.
  * The unit of every statistic is the MATCH (a best-of-three counts once, whatever its number of games): games are only
- * the raw material a match is built from.
+ * the raw material a match is built from. The one exception is the card statistics, which are per game (see below).
  */
 (function (root) {
   'use strict';
@@ -197,57 +197,45 @@
   }
 
   /* ------------------------------- cards ------------------------------- */
+  // Cards are the one place where the game is the unit: a card is held in a particular game (and the deck can change between
+  // games), so its effect is measured on that game's result. Everything else in the extension counts matches.
 
   /** Games usable for card statistics: hand and decklist captured for the whole game. */
   const cardGames = (list) => list.filter((g) => g.hand && Array.isArray(g.deck) && g.deck.length);
 
   /**
-   * Per-card performance, one row per card name in the decks played. The unit is the match: a card is "seen" in a
-   * match when a copy reached my hand in any recorded game of it, "in the opening hand" when it was in the kept opening
-   * hand of any game; a match counts for a card when the card was in my deck for a game with card data.
-   * opts.oppLegend restricts to matches against one opponent legend; opts.now decides which matches are still open.
+   * Per-card performance, one row per card name in the decks played.
+   * opts.oppLegend restricts to games against one opponent legend.
    */
   function cardReport(list, opts = {}) {
-    const used = matchRecords(list, opts.now).done.filter((m) => (!opts.oppLegend || m.oppLegend === opts.oppLegend) && cardGames(m.games).length);
+    const games = cardGames(list).filter((g) => !opts.oppLegend || g.oppLegend === opts.oppLegend);
     const cards = new Map();
-    for (const m of used) {
-      const per = new Map(); // name -> { code, copies, seen (most copies in hand in one game), open, drawn, turns[] }
-      for (const g of cardGames(m.games)) {
-        const inHand = new Map(); // name -> { open, drawn, turns[] }
-        const bump = (name, k, turn) => {
-          if (!inHand.has(name)) inHand.set(name, { open: 0, drawn: 0, turns: [] });
-          const s = inHand.get(name);
-          s[k]++;
-          if (k === 'drawn' && turn != null) s.turns.push(turn);
-        };
-        for (const [, name] of g.hand.opening) bump(name, 'open');
-        for (const [, name, turn] of g.hand.drawn) bump(name, 'drawn', turn);
-        for (const [code, name, copies] of g.deck) {
-          if (!per.has(name)) per.set(name, { code, copies: 0, seen: 0, open: false, drawn: false, turns: [] });
-          const p = per.get(name);
-          const s = inHand.get(name) || { open: 0, drawn: 0, turns: [] };
-          p.copies = Math.max(p.copies, copies);
-          p.seen = Math.max(p.seen, s.open + s.drawn);
-          p.open = p.open || s.open > 0;
-          p.drawn = p.drawn || s.drawn > 0;
-          p.turns.push(...s.turns);
-        }
-      }
-      for (const [name, p] of per) {
-        if (!cards.has(name)) cards.set(name, { name, code: p.code, copies: 0, rows: [] });
+    for (const g of games) {
+      const seen = new Map(); // name -> { open, drawn, turns[] }
+      const bump = (name, k, turn) => {
+        if (!seen.has(name)) seen.set(name, { open: 0, drawn: 0, turns: [] });
+        const s = seen.get(name);
+        s[k]++;
+        if (k === 'drawn' && turn != null) s.turns.push(turn);
+      };
+      for (const [, name] of g.hand.opening) bump(name, 'open');
+      for (const [, name, turn] of g.hand.drawn) bump(name, 'drawn', turn);
+      for (const [code, name, copies] of g.deck) {
+        if (!cards.has(name)) cards.set(name, { name, code, copies: 0, rows: [] });
         const c = cards.get(name);
-        c.copies = Math.max(c.copies, p.copies);
-        c.rows.push({ m, seen: p.seen, open: p.open, drawn: p.drawn, turns: p.turns });
+        c.copies = Math.max(c.copies, copies);
+        const s = seen.get(name) || { open: 0, drawn: 0, turns: [] };
+        c.rows.push({ g, seen: s.open + s.drawn, open: s.open, drawn: s.drawn, turns: s.turns });
       }
     }
     const rows = [...cards.values()].map((c) => {
-      const R = (pred) => rec(c.rows.filter(pred).map((r) => r.m));
+      const R = (pred) => rec(c.rows.filter(pred).map((r) => r.g));
       const gih = R((r) => r.seen >= 1);
-      const oh = R((r) => r.open);
-      const gd = R((r) => !r.open && r.drawn);
+      const oh = R((r) => r.open >= 1);
+      const gd = R((r) => r.open === 0 && r.drawn >= 1);
       const gns = R((r) => r.seen === 0);
       const t = twoProp(gd.w, gd.n, gns.w, gns.n);
-      const firstDraw = c.rows.filter((r) => !r.open && r.turns.length).map((r) => Math.min(...r.turns));
+      const firstDraw = c.rows.filter((r) => r.open === 0 && r.turns.length).map((r) => Math.min(...r.turns));
       return {
         name: c.name, code: c.code, copies: c.copies, n: c.rows.length,
         seenPct: c.rows.length ? gih.n / c.rows.length : null,
@@ -257,13 +245,13 @@
         avgFirstDrawTurn: mean(firstDraw),
       };
     });
-    return { matches: used.length, rows };
+    return { games: games.length, rows };
   }
-  const cardReportCached = memoByList(cardReport, (o) => ((o && o.oppLegend) || '') + '|' + minuteOf(o && o.now));
+  const cardReportCached = memoByList(cardReport, (o) => (o && o.oppLegend) || '');
 
   /**
-   * Cards ranked by how the matches went when a copy was in hand versus when it never was (win rate in hand minus not
-   * seen). Needs `minSide` matches on each side; narrow selections (one deck against one opponent) have few matches, so the
+   * Cards ranked by how the games went when a copy was in hand versus when it never was (win rate in hand minus not
+   * seen). Needs `minSide` games on each side; narrow selections (one deck against one opponent) have few games, so the
    * sample sizes travel with every row and nothing is called significant here. Returns { best, worst } (up to `top` each).
    */
   function cardImpact(report, { minSide = 2, top = 5 } = {}) {
@@ -278,32 +266,32 @@
     };
   }
 
-  /** One card against each opponent legend (matches with it in hand vs not seen). */
-  function cardVsLegend(list, cardName, now) {
+  /** One card against each opponent legend (games in hand vs not seen). */
+  function cardVsLegend(list, cardName) {
     const out = [];
-    const legends = new Set(matchRecords(list, now).done.map((m) => m.oppLegend));
-    for (const legend of legends) {
-      const row = cardReportCached(list, { oppLegend: legend, now }).rows.find((r) => r.name === cardName);
-      if (row) out.push({ legend, n: row.n, gih: row.gih, gns: row.gns });
+    for (const [legend, gs] of byKey(cardGames(list), (g) => g.oppLegend).entries()) {
+      const inDeck = gs.filter((g) => g.deck.some((d) => d[1] === cardName));
+      if (!inDeck.length) continue;
+      const seenIn = (g) => g.hand.opening.some((h) => h[1] === cardName) || g.hand.drawn.some((h) => h[1] === cardName);
+      out.push({ legend, n: inDeck.length, gih: rec(inDeck.filter(seenIn)), gns: rec(inDeck.filter((g) => !seenIn(g))) });
     }
     return out.sort((a, b) => b.n - a.n);
   }
 
-  /** Cards the opponent played (public information): per match seen, my record in those matches. */
-  function opponentCards(list, oppLegend, now) {
-    const used = matchRecords(list, now).done.filter((m) => m.tracked && (!oppLegend || m.oppLegend === oppLegend));
-    const seen = new Map();
-    for (const m of used) {
-      const names = new Set();
-      for (const g of m.games) for (const p of g.plays) if (p[1] === 'opp' && (p[2] === 'board' || p[2] === 'spell') && p[3]) names.add(p[3]);
+  /** Cards the opponent played (public information): per game seen, my record in those games. */
+  function opponentCards(list, oppLegend) {
+    const games = list.filter((g) => Array.isArray(g.plays) && (!oppLegend || g.oppLegend === oppLegend));
+    const m = new Map();
+    for (const g of games) {
+      const names = new Set(g.plays.filter((p) => p[1] === 'opp' && (p[2] === 'board' || p[2] === 'spell') && p[3]).map((p) => p[3]));
       for (const name of names) {
-        if (!seen.has(name)) seen.set(name, []);
-        seen.get(name).push(m);
+        if (!m.has(name)) m.set(name, []);
+        m.get(name).push(g);
       }
     }
     return {
-      matches: used.length,
-      rows: [...seen.entries()].map(([name, ms]) => ({ name, seen: ms.length, share: used.length ? ms.length / used.length : 0, mine: rec(ms) }))
+      games: games.length,
+      rows: [...m.entries()].map(([name, gs]) => ({ name, seen: gs.length, share: games.length ? gs.length / games.length : 0, mine: rec(gs) }))
         .sort((a, b) => b.seen - a.seen || a.name.localeCompare(b.name)),
     };
   }

@@ -44,35 +44,38 @@ opponent is *their* legend.
 | Match length | average minutes and turns (all games of the match) in wins / losses |
 | Rewinds | rewinds used per match (informational) |
 
-## Card performance (cards I held; same idea as 17Lands, per match)
+## Card performance (cards I held; same idea as 17Lands) - the one per-game statistic
+Cards are measured per **game**, not per match: a card is held in a particular game, and the decklist can change between games
+(sideboarding), so a card seen in game 1 says nothing about game 3. Attributing the match result to it would blur the effect.
+Everything else in the extension counts matches.
+
 A card is **seen** in a game when a copy was in my hand: either in the opening hand *after the mulligan*
 (cards sent back are not counted) or drawn / searched into hand later. First time only; a copy returned to hand
 from the board is not a new draw; **draws undone by a rewind are removed.**
-A card is **seen in a match** when it was seen in at least one game of it. No assumption is made about what happened
-afterwards (played, countered, discarded). Only games where both the hand and the decklist were captured for the whole game
-are used (no mid-game reconnects); a match counts when at least one of its games qualifies.
+No assumption is made about what happened afterwards (played, countered, discarded).
 
 | Statistic | Definition |
 |---|---|
-| In hand | **Matches in hand**: match win rate of matches where a copy was seen in some game |
-| OH | **Opening hand**: matches where a copy was in the kept opening hand of some game |
-| GD | **Drawn later**: matches where it was seen but never in an opening hand (OH and GD partition "in hand") |
-| Not seen | matches where the card was in the deck but never in hand |
-| Boost when drawn | GD match win rate − not-seen match win rate (pp); two-proportion z-test marks p < 0.05 |
-| By copies seen | match win rate by the most copies in hand in one game: 0 / 1 / 2 / 3+ |
-| Versus legend | any of the above restricted to matches against one opponent legend |
-| Seen % | share of the matches with that card in the deck where it was seen |
+| GIH | **Games in hand**: win rate of games where >=1 copy was seen |
+| OH | **Opening hand**: first copy was in the kept opening hand |
+| GD | **Game drawn**: first copy came *after* the opening hand (OH and GD partition GIH) |
+| GNS | **Games not seen**: card was in the deck but never in hand |
+| IWD | **Improvement when drawn** = GD win rate - GNS win rate (pp); two-proportion z-test marks p < 0.05 |
+| By copies seen | win rate with 0 / 1 / 2 / 3+ copies seen (multiples) |
+| Versus legend | any of the above restricted to games against one opponent legend |
+| Seen % | share of the games with that card in the deck where it was seen |
 
+Only games where both the hand and the decklist were captured for the whole game are used (no mid-game reconnects).
 Cards are matched by **name** (alternate art counts as the same card).
 
 ## Card impact against an opponent
-On the Overview, with a deck and an opponent selected: for each card with at least 2 matches in hand and 2 matches not seen
-against that opponent, the difference between the match win rate with a copy in hand and without. The matches on each side are
+On the Overview, with a deck and an opponent selected: for each card with at least 2 games in hand and 2 games not seen
+against that opponent, the difference between the win rate with a copy in hand and without. The games on each side are
 shown; rows with fewer than 5 on a side are faded. No significance claim is made at these sample sizes.
 
 ## Opponent cards (frequency, not a win rate claim)
-Cards the opponent **played** (to the board or via the chain) in any game of the match: in how many matches each was seen,
-and my record in those matches. Tokens and face-down cards are ignored. Only played cards are public; the opponent's
+Cards the opponent **played** (to the board or via the chain), per game: in how many games each was seen,
+and my record in those games. Tokens and face-down cards are ignored. Only played cards are public; the opponent's
 hand is hidden.
 
 ## Intervals and thresholds

@@ -22,6 +22,8 @@
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const matchesOf = (n) => plural(n, 'match', 'matches');
   const MU = { unit: 'matches' };
+  const GU = { unit: 'games' }; // cards are measured per game
+  const gamesOf = (n) => plural(n, 'game', 'games');
 
   /* ------------------------------ overview ------------------------------ */
   // The overview is the selected deck (against the selected opponent, if any); "All decks" is the cross-deck view.
@@ -63,30 +65,30 @@
 
   /** How the selected deck's cards do against the selected opponent, and what that opponent plays. */
   function versusCards(ctx) {
-    const cr = A().cardReport(ctx.list, { now: ctx.now });
+    const cr = A().cardReport(ctx.list);
     const imp = A().cardImpact(cr);
     const oppShort = U.esc(U.shortLegend(ctx.opp));
     const line = (c, tone) => {
       const thin = Math.min(c.gih.n, c.gns.n) < 5;
-      return `<div class="row" style="margin:6px 0" title="${U.esc(`${c.name}: ${U.pct(c.gih.wr)} of matches won with a copy in hand (${matchesOf(c.gih.n)}), ${U.pct(c.gns.wr)} without (${matchesOf(c.gns.n)})`)}">${U.art(c.code, 'sm')}
+      return `<div class="row" style="margin:6px 0" title="${U.esc(`${c.name}: ${U.pct(c.gih.wr)} of games won with a copy in hand (${gamesOf(c.gih.n)}), ${U.pct(c.gns.wr)} without (${gamesOf(c.gns.n)})`)}">${U.art(c.code, 'sm')}
         <div class="sp" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${U.esc(c.name)}</div>
         <span class="faint nowrap">${c.gih.n} / ${c.gns.n}</span><span class="${tone} ${thin ? 'dim' : ''}"><b>${U.pp(c.diff)}</b></span></div>`;
     };
     const none = '<div class="faint" style="font-size:12.5px">None yet</div>';
     let impact;
-    if (!cr.matches) impact = empty('No card data against this opponent yet', 'Cards are recorded live while you play.');
-    else if (!imp.eligible) impact = '<div class="faint" style="font-size:12.5px;padding:6px 0">No card has two matches with it in hand and two without yet.</div>';
+    if (!cr.games) impact = empty('No card data against this opponent yet', 'Cards are recorded live while you play.');
+    else if (!imp.eligible) impact = '<div class="faint" style="font-size:12.5px;padding:6px 0">No card has two games with it in hand and two without yet.</div>';
     else impact = `<div class="grid g2">
         <div><div class="up" style="margin-bottom:4px">Helps</div>${imp.best.length ? imp.best.map((c) => line(c, 'good')).join('') : none}</div>
         <div><div class="up" style="margin-bottom:4px">Hurts</div>${imp.worst.length ? imp.worst.map((c) => line(c, 'bad')).join('') : none}</div></div>`;
-    const oc = A().opponentCards(ctx.list, ctx.opp, ctx.now);
-    const rows = oc.rows.slice(0, 8).map((r) => `<tr><td class="l">${U.esc(r.name)}</td><td>${r.seen}</td><td>${U.pct(r.share)}</td><td>${U.wrCell(r.mine, { noBar: true, ...MU })}<span class="sub"> ${U.rc(r.mine)}</span></td></tr>`).join('');
+    const oc = A().opponentCards(ctx.list, ctx.opp);
+    const rows = oc.rows.slice(0, 8).map((r) => `<tr><td class="l">${U.esc(r.name)}</td><td>${r.seen}</td><td>${U.pct(r.share)}</td><td>${U.wrCell(r.mine, { noBar: true, ...GU })}<span class="sub"> ${U.rc(r.mine)}</span></td></tr>`).join('');
     return `<div class="grid g2">
       <div class="card"><h3><span>Your cards against ${oppShort}</span><button class="btn sm" data-a="tab" data-v="cards">All cards ›</button></h3>${impact}
-        <div class="note" style="margin-top:8px">Match win rate with a copy in hand minus without, over ${matchesOf(cr.matches)} with card data. The two numbers on each row are the matches on each side; faded rows have fewer than 5. A hint, not proof.</div></div>
+        <div class="note" style="margin-top:8px">Cards are measured per game: win rate with a copy in hand minus without, over ${gamesOf(cr.games)} with card data. The two numbers on each row are the games on each side; faded rows have fewer than 5. A hint, not proof.</div></div>
       <div class="card" style="padding:0"><h3 style="padding:14px 16px 0;margin-bottom:6px"><span>Cards ${oppShort} plays</span><button class="btn sm" data-a="tab" data-v="matchups">More ›</button></h3>
-        ${oc.matches ? `<table class="t"><thead><tr><th>Card</th><th>Matches</th><th>Share</th><th>Your record</th></tr></thead><tbody>${rows}</tbody></table>
-          <div class="note" style="padding:8px 16px 12px">${matchesOf(oc.matches)} with play data. Only played cards are visible.</div>` : empty('No play data yet', 'Opponent cards are recorded live.')}</div>
+        ${oc.games ? `<table class="t"><thead><tr><th>Card</th><th>Games</th><th>Share</th><th>Your record</th></tr></thead><tbody>${rows}</tbody></table>
+          <div class="note" style="padding:8px 16px 12px">${gamesOf(oc.games)} with play data. Only played cards are visible.</div>` : empty('No play data yet', 'Opponent cards are recorded live.')}</div>
     </div>`;
   }
 
@@ -140,22 +142,23 @@
   };
 
   function boost(r) {
-    if (!r.iwd) return '<span class="faint" title="Needs matches where the card was drawn later and matches where it was never seen">–</span>';
+    if (!r.iwd) return '<span class="faint" title="Needs games where the card was drawn later and games where it was never seen">–</span>';
     const c = r.iwd.diff >= 0 ? 'good' : 'bad';
-    return `<span class="${c} ${r.iwd.significant ? '' : 'dim'}" title="Match win rate when drawn later minus when never seen. p = ${r.iwd.p.toFixed(3)}${r.iwd.significant ? ' (significant)' : ' (not significant yet)'}"><b>${U.pp(r.iwd.diff)}</b>${r.iwd.significant ? ' <span class="sig">●</span>' : ''}</span>`;
+    return `<span class="${c} ${r.iwd.significant ? '' : 'dim'}" title="Win rate when drawn later minus when never seen. p = ${r.iwd.p.toFixed(3)}${r.iwd.significant ? ' (significant)' : ' (not significant yet)'}"><b>${U.pp(r.iwd.diff)}</b>${r.iwd.significant ? ' <span class="sig">●</span>' : ''}</span>`;
   }
 
   function cardsTab(ctx) {
     if (!ctx.deck) return empty('Choose a deck', 'Card statistics are per deck. Pick one under "Your deck" above.');
-    const cr = A().cardReport(ctx.list, { now: ctx.now });
+    const cr = A().cardReport(ctx.list);
     const head = `<details class="def card"><summary>How to read these numbers</summary><dl>
-      <dt>Seen</dt><dd>Share of matches with the card in your deck where a copy was in your hand in at least one game (kept opening hand or drawn).</dd>
-      <dt>Win % in hand</dt><dd>Match win rate when you held at least one copy in any game of the match.</dd>
-      <dt>Win % not seen</dt><dd>Match win rate when the card was in your deck but never in your hand.</dd>
-      <dt>Boost when drawn</dt><dd>Match win rate when the card was drawn after the opening hand (and never in an opening hand), minus the not-seen win rate. ● = statistically significant (p &lt; 0.05).</dd>
-      <dt>What is not assumed</dt><dd>Nothing about what the card did: whether it was played, resolved or countered is not used. Draws undone by a rewind are removed, cards sent back by a mulligan are not counted. Only games with a full hand and decklist record are used.</dd></dl></details>`;
-    if (!cr.matches) {
-      return `<div class="stack">${head}${empty('No card data for this selection yet', 'Cards are recorded live while you play. Play a match and come back.')}</div>`;
+      <dt>Per game</dt><dd>Cards are the one place where the game, not the match, is the unit: a card is held in a particular game, and the deck can change between games, so its effect is measured on the result of that game.</dd>
+      <dt>Seen</dt><dd>Share of games with the card in your deck where a copy was in your hand (kept opening hand or drawn).</dd>
+      <dt>Win % in hand</dt><dd>Win rate of games where you held at least one copy.</dd>
+      <dt>Win % not seen</dt><dd>Win rate of games where the card was in your deck but never in your hand.</dd>
+      <dt>Boost when drawn</dt><dd>Win rate when the first copy came after the opening hand, minus the not-seen win rate. ● = statistically significant (p &lt; 0.05).</dd>
+      <dt>What is not assumed</dt><dd>Nothing about what the card did: whether it was played, resolved or countered is not used. Draws undone by a rewind are removed, cards sent back by a mulligan are not counted.</dd></dl></details>`;
+    if (!cr.games) {
+      return `<div class="stack">${head}${empty('No card data for this selection yet', 'Cards are recorded live while you play. Play a game and come back.')}</div>`;
     }
     const min = ctx.ui.cardMin;
     const { k, dir } = ctx.ui.cardSort;
@@ -166,26 +169,26 @@
       const open = ctx.ui.openCard === r.name;
       const main = `<tr class="click ${open ? 'open' : ''}" data-a="card" data-v="${U.esc(r.name)}">
         <td class="l"><span class="ent">${U.art(r.code)}<span><b style="font-weight:600">${U.esc(r.name)}</b><br><span class="sub">${r.copies}× in deck</span></span></span></td>
-        <td>${r.n}</td><td>${U.pct(r.seenPct)}</td><td>${U.wrCell(r.gih, MU)}<div class="sub">${U.rc(r.gih)}</div></td><td>${U.wrCell(r.gns, MU)}<div class="sub">${U.rc(r.gns)}</div></td><td>${boost(r)}</td></tr>`;
+        <td>${r.n}</td><td>${U.pct(r.seenPct)}</td><td>${U.wrCell(r.gih, GU)}<div class="sub">${U.rc(r.gih)}</div></td><td>${U.wrCell(r.gns, GU)}<div class="sub">${U.rc(r.gns)}</div></td><td>${boost(r)}</td></tr>`;
       if (!open) return main;
-      const vs = A().cardVsLegend(ctx.list, r.name, ctx.now);
-      const copies = r.byCopies.map((b) => `<div class="row" style="margin:6px 0"><div style="width:88px" class="muted">${b.copies === 0 ? 'Not seen' : b.copies === 3 ? '3+ copies' : b.copies + (b.copies === 1 ? ' copy' : ' copies')}</div><div class="sp">${U.wrCell(b, MU)}</div><div class="faint" style="width:50px;text-align:right">n=${b.n}</div></div>`).join('');
-      const vsRows = vs.map((v) => `<tr><td class="l">${U.esc(U.shortLegend(v.legend))}</td><td>${v.n}</td><td>${U.wrCell(v.gih, { noBar: true, ...MU })}<span class="sub"> ${U.rc(v.gih)}</span></td><td>${U.wrCell(v.gns, { noBar: true, ...MU })}<span class="sub"> ${U.rc(v.gns)}</span></td></tr>`).join('');
+      const vs = A().cardVsLegend(ctx.list, r.name);
+      const copies = r.byCopies.map((b) => `<div class="row" style="margin:6px 0"><div style="width:88px" class="muted">${b.copies === 0 ? 'Not seen' : b.copies === 3 ? '3+ copies' : b.copies + (b.copies === 1 ? ' copy' : ' copies')}</div><div class="sp">${U.wrCell(b, GU)}</div><div class="faint" style="width:50px;text-align:right">n=${b.n}</div></div>`).join('');
+      const vsRows = vs.map((v) => `<tr><td class="l">${U.esc(U.shortLegend(v.legend))}</td><td>${v.n}</td><td>${U.wrCell(v.gih, { noBar: true, ...GU })}<span class="sub"> ${U.rc(v.gih)}</span></td><td>${U.wrCell(v.gns, { noBar: true, ...GU })}<span class="sub"> ${U.rc(v.gns)}</span></td></tr>`).join('');
       return main + `<tr class="open"><td colspan="6" style="padding:12px 16px 18px;text-align:left"><div class="grid" style="grid-template-columns:1fr 1fr 1.25fr">
-        <div><div class="up" style="margin-bottom:6px">By copies seen (most in one game)</div>${copies}</div>
+        <div><div class="up" style="margin-bottom:6px">By copies seen</div>${copies}</div>
         <div><div class="up" style="margin-bottom:6px">Opening hand vs drawn later</div>
-          <div class="row" style="margin:6px 0"><div style="width:96px" class="muted">In opening hand</div><div class="sp">${U.wrCell(r.oh, MU)}</div><div class="faint" style="width:50px;text-align:right">n=${r.oh.n}</div></div>
-          <div class="row" style="margin:6px 0"><div style="width:96px" class="muted">Drawn later</div><div class="sp">${U.wrCell(r.gd, MU)}</div><div class="faint" style="width:50px;text-align:right">n=${r.gd.n}</div></div>
+          <div class="row" style="margin:6px 0"><div style="width:96px" class="muted">In opening hand</div><div class="sp">${U.wrCell(r.oh, GU)}</div><div class="faint" style="width:50px;text-align:right">n=${r.oh.n}</div></div>
+          <div class="row" style="margin:6px 0"><div style="width:96px" class="muted">Drawn later</div><div class="sp">${U.wrCell(r.gd, GU)}</div><div class="faint" style="width:50px;text-align:right">n=${r.gd.n}</div></div>
           <div class="note" style="margin-top:8px">${r.avgFirstDrawTurn === null ? '' : `When drawn later, the first copy arrived on turn ${U.num(r.avgFirstDrawTurn)} on average.`}</div></div>
-        <div><div class="up" style="margin-bottom:6px">Against each opponent legend</div>${vs.length ? `<div class="vsbox"><table class="t mini"><thead><tr><th>Legend</th><th>Matches</th><th>In hand</th><th>Not seen</th></tr></thead><tbody>${vsRows}</tbody></table></div>` : '<span class="faint">No data</span>'}</div>
+        <div><div class="up" style="margin-bottom:6px">Against each opponent legend</div>${vs.length ? `<div class="vsbox"><table class="t mini"><thead><tr><th>Legend</th><th>Games</th><th>In hand</th><th>Not seen</th></tr></thead><tbody>${vsRows}</tbody></table></div>` : '<span class="faint">No data</span>'}</div>
       </div></td></tr>`;
     }).join('');
     return `<div class="stack">${head}
-      <div class="row wrap"><span class="muted">${matchesOf(cr.matches)} with card data${ctx.opp ? ` against ${U.esc(U.shortLegend(ctx.opp))}` : ''}</span><span class="sp"></span>
+      <div class="row wrap"><span class="muted">${gamesOf(cr.games)} with card data${ctx.opp ? ` against ${U.esc(U.shortLegend(ctx.opp))}` : ''}</span><span class="sp"></span>
         <label class="row muted">Show cards with at least
-          <select class="sel" data-a="cardmin">${[1, 3, 5, 10, 20].map((n) => `<option value="${n}" ${n === min ? 'selected' : ''}>${matchesOf(n)}</option>`).join('')}</select></label></div>
-      <div class="card" style="padding:0"><table class="t"><thead><tr>${th('name', 'Card')}${th('n', 'Matches', 'Matches with the card in the deck')}${th('seen', 'Seen', 'Share of matches where a copy reached your hand')}${th('gih', 'Win % in hand', 'Matches with a copy in hand')}${th('gns', 'Win % not seen', 'Matches where it never reached your hand')}${th('iwd', 'Boost when drawn', 'Win rate when drawn later minus when not seen')}</tr></thead>
-        <tbody>${body || `<tr><td colspan="6" class="center faint" style="padding:24px">No card reaches ${matchesOf(min)} yet. Lower the minimum above.</td></tr>`}</tbody></table></div>
+          <select class="sel" data-a="cardmin">${[1, 3, 5, 10, 20].map((n) => `<option value="${n}" ${n === min ? 'selected' : ''}>${gamesOf(n)}</option>`).join('')}</select></label></div>
+      <div class="card" style="padding:0"><table class="t"><thead><tr>${th('name', 'Card')}${th('n', 'Games', 'Games with the card in the deck')}${th('seen', 'Seen', 'Share of games where a copy reached your hand')}${th('gih', 'Win % in hand', 'Games with a copy in hand')}${th('gns', 'Win % not seen', 'Games where it never reached your hand')}${th('iwd', 'Boost when drawn', 'Win rate when drawn later minus when not seen')}</tr></thead>
+        <tbody>${body || `<tr><td colspan="6" class="center faint" style="padding:24px">No card reaches ${gamesOf(min)} yet. Lower the minimum above.</td></tr>`}</tbody></table></div>
     </div>`;
   }
 
@@ -204,15 +207,15 @@
         return `<div class="c"${go} style="${heat(c)}${sel}${c.n ? ';cursor:pointer' : ''}" title="${U.esc(`${U.shortLegend(me)} vs ${U.shortLegend(o)}: ${U.rc(c)} (${matchesOf(c.n)})`)}">${c.n ? U.pct(c.wr) + `<small>${U.rc(c)}</small>` : '<span class="faint">–</span>'}</div>`;
       }).join('')}`).join('')}</div></div>`;
     // cards the opponents play, for the selected deck and opponent
-    const oc = A().opponentCards(ctx.list, ctx.opp, ctx.now);
+    const oc = A().opponentCards(ctx.list, ctx.opp);
     const scope = `${ctx.deck ? U.esc(U.shortLegend(ctx.deck)) : 'all your decks'} against ${ctx.opp ? U.esc(U.shortLegend(ctx.opp)) : 'all opponents'}`;
-    const rows = oc.rows.slice(0, 30).map((r) => `<tr><td class="l">${U.esc(r.name)}</td><td>${r.seen}</td><td>${U.pct(r.share)}</td><td>${U.wrCell(r.mine, MU)}<div class="sub">${U.rc(r.mine)}</div></td></tr>`).join('');
+    const rows = oc.rows.slice(0, 30).map((r) => `<tr><td class="l">${U.esc(r.name)}</td><td>${r.seen}</td><td>${U.pct(r.share)}</td><td>${U.wrCell(r.mine, GU)}<div class="sub">${U.rc(r.mine)}</div></td></tr>`).join('');
     return `<div class="stack">
       <div class="card"><h3><span>Win rate by matchup</span>${faintHd('your decks (rows) against their legend (columns) · click a cell to open it')}</h3>${grid}
         <div class="note" style="margin-top:10px">Green = you win more than half of the matches, red = fewer. Faded cells have few matches.</div></div>
       <div class="card" style="padding:0"><h3 style="padding:14px 16px 0;margin-bottom:6px"><span>Cards your opponents play</span>${faintHd(scope)}</h3>
-        ${oc.matches ? `<table class="t"><thead><tr><th>Card</th><th>Seen in matches</th><th>Share of matches</th><th>Your record when seen</th></tr></thead><tbody>${rows}</tbody></table>
-          <div class="note" style="padding:10px 16px 14px">${matchesOf(oc.matches)} with play data. Only cards that were played are visible; this is frequency, not a claim that a card caused the result.</div>` : empty('No play data yet', 'Opponent cards are recorded live while you play.')}</div>
+        ${oc.games ? `<table class="t"><thead><tr><th>Card</th><th>Seen in games</th><th>Share of games</th><th>Your record when seen</th></tr></thead><tbody>${rows}</tbody></table>
+          <div class="note" style="padding:10px 16px 14px">${gamesOf(oc.games)} with play data. Only cards that were played are visible; this is frequency, not a claim that a card caused the result.</div>` : empty('No play data yet', 'Opponent cards are recorded live while you play.')}</div>
     </div>`;
   }
 
@@ -250,13 +253,14 @@
         <label class="row" style="margin:8px 0"><input type="checkbox" data-a="keep" ${d.settings.keepIncomplete ? 'checked' : ''}> Keep games without play order (normally dropped)</label>
         <div style="margin-top:14px" class="row wrap"><button class="btn" data-a="discard">Remove games without play order now</button><button class="btn danger" data-a="clear">Delete all data</button></div></div>
       <div class="card" style="grid-column:1/-1"><h3>Definitions</h3><details class="def" open><summary>What the numbers mean</summary><dl>
-        <dt>Match</dt><dd>A best-of-three counts once, whatever its number of games, and so does a best-of-one. Every rate in the extension is a rate of matches, with a 95% interval (Wilson); dimmed numbers have fewer than ${U.MIN_N} matches.</dd>
+        <dt>Match</dt><dd>A best-of-three counts once, whatever its number of games, and so does a best-of-one. Every rate in the extension is a rate of matches (card statistics excepted, below), with a 95% interval (Wilson); dimmed numbers have fewer than ${U.MIN_N} matches.</dd>
         <dt>Unfinished match</dt><dd>Opponent left and nobody reported a result: decided by the standing. Tied or ahead = win, behind = loss. Marked with ~.</dd>
         <dt>On the play / on the draw</dt><dd>Match win rate when you started game 1 first / second. Game 1 order is random; after a loss you choose the next one, so later games are not part of this.</dd>
         <dt>Comeback / closeout</dt><dd>Matches won after losing / winning game 1.</dd>
-        <dt>Seen (cards)</dt><dd>A copy was in your hand in at least one game of the match: kept opening hand or drawn later. Cards sent back by a mulligan are not counted; rewound draws are removed.</dd>
-        <dt>Boost when drawn</dt><dd>Match win rate when the card was drawn after the opening hand minus match win rate when never seen (the same idea as 17Lands’ IWD).</dd>
-        <dt>Opponent cards</dt><dd>Cards the opponent played in any game of the match. Frequency only.</dd></dl></details></div>
+        <dt>Cards</dt><dd>The one exception: card statistics are per game, because a card is held in a particular game and decks can change between games.</dd>
+        <dt>Seen (cards)</dt><dd>A copy was in your hand: kept opening hand or drawn later. Cards sent back by a mulligan are not counted; rewound draws are removed.</dd>
+        <dt>Boost when drawn</dt><dd>Win rate when first drawn after the opening hand minus win rate when never seen (the same idea as 17Lands’ IWD).</dd>
+        <dt>Opponent cards</dt><dd>Cards the opponent played in a game. Frequency only.</dd></dl></details></div>
     </div>`;
   }
 
