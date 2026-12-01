@@ -54,10 +54,10 @@
         <div style="margin-top:10px">${U.dots(r.recent, 20)}</div>
       </div>
 
-      <div><div class="up" style="margin-bottom:8px">Play order <span style="text-transform:none;letter-spacing:0;font-weight:400">(who started game 1)</span></div>
+      <div><div class="up" style="margin-bottom:8px">Play order <span style="text-transform:none;letter-spacing:0;font-weight:400">(per game)</span></div>
         <div class="grid g2">
-          <div class="card kpi" style="padding:10px 12px"><div class="v ${U.tone(r.first)}" style="font-size:24px">${U.pct(r.first.wr)}</div><div class="l up">On the play</div><div class="s">${U.rc(r.first)} · n=${r.first.n}</div></div>
-          <div class="card kpi" style="padding:10px 12px"><div class="v ${U.tone(r.second)}" style="font-size:24px">${U.pct(r.second.wr)}</div><div class="l up">On the draw</div><div class="s">${U.rc(r.second)} · n=${r.second.n}</div></div>
+          <div class="card kpi" style="padding:10px 12px"><div class="v ${U.tone(r.first)}" style="font-size:24px">${U.pct(r.first.wr)}</div><div class="l up">On the play</div><div class="s">${U.rc(r.first)} · ${r.first.n} games</div></div>
+          <div class="card kpi" style="padding:10px 12px"><div class="v ${U.tone(r.second)}" style="font-size:24px">${U.pct(r.second.wr)}</div><div class="l up">On the draw</div><div class="s">${U.rc(r.second)} · ${r.second.n} games</div></div>
         </div>
         ${d === null ? '' : `<div class="faint" style="font-size:12px;margin-top:6px">${d >= 0 ? 'First' : 'Second'} is better by <b class="gold">${U.pp(Math.abs(d))}</b></div>`}
       </div>

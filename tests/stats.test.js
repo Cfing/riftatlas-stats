@@ -111,9 +111,9 @@ test('deckReport: play/draw, BO3 metrics, mulligans, matchups, trend (hand-built
   ];
   const r = A.deckReport(g, NOW);
   assert.deepEqual([r.matches.w, r.matches.l], [2, 1]);
-  // play order is the order of game 1: B and C started on the play (B won, C lost), A on the draw (won)
-  assert.deepEqual([r.first.w, r.first.l, r.second.w, r.second.l], [1, 1, 1, 0]);
-  near(r.delta, 0.5 - 1);
+  // play order is per game: first=true games A2 W, B1 W, C1 W, C2 L -> 3-1 ; first=false: A1 L, A3 W, B2 W, C3 L -> 2-2
+  assert.deepEqual([r.first.w, r.first.l, r.second.w, r.second.l], [3, 1, 2, 2]);
+  near(r.delta, 0.75 - 0.5);
   // score of each best-of-three: A 2-1, B 2-0, C 1-2
   assert.deepEqual(r.bo3.scores.map((s) => s.n), [1, 1, 1, 0]);
   assert.deepEqual([r.bo3.comeback.w, r.bo3.comeback.n], [1, 1]); // A

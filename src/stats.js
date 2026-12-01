@@ -1,8 +1,8 @@
 /*
  * RiftAtlas Stats+ - analytics (pure functions). Definitions: docs/statistics.md
  * Input is always a list of game records (already filtered, chronological), see core.js.
- * The unit of every statistic is the MATCH (a best-of-three counts once, whatever its number of games): games are only
- * the raw material a match is built from. The one exception is the card statistics, which are per game (see below).
+ * The unit of every win rate is the MATCH (a best-of-three counts once, whatever its number of games). The exceptions are
+ * play order and the card statistics, which are per game: both are properties of a particular game.
  */
 (function (root) {
   'use strict';
@@ -91,10 +91,15 @@
     return { ...recM(M.done), pending: M.pending };
   }
 
-  const splitOrder = (ms) => ({
-    first: rec(ms.filter((m) => m.first === true)),
-    second: rec(ms.filter((m) => m.first === false)),
-  });
+  // Play order is the one record counted in games: it is a property of each game (after a loss you choose it), and how
+  // the games go on the play or on the draw is what a player wants to know. The games are those of the finished matches.
+  const splitOrder = (ms) => {
+    const games = ms.flatMap((m) => m.games);
+    return {
+      first: rec(games.filter((g) => g.iWentFirst === true)),
+      second: rec(games.filter((g) => g.iWentFirst === false)),
+    };
+  };
   const delta = (a, b) => (a.wr !== null && b.wr !== null ? a.wr - b.wr : null);
 
   const byKey = (items, key) => {
@@ -169,7 +174,7 @@
     const tracked = ms.filter((m) => m.tracked);
 
     return {
-      matches: { ...recM(ms), pending: M.pending }, ...o, delta: delta(o.first, o.second), unknownOrder: ms.filter((m) => m.first === null).length,
+      matches: { ...recM(ms), pending: M.pending }, ...o, delta: delta(o.first, o.second), unknownOrder: ms.flatMap((m) => m.games).filter((g) => typeof g.iWentFirst !== 'boolean').length,
       bo3: {
         comeback: { w: cw, n: cn, wr: cn ? cw / cn : null },
         closeout: { w: xw, n: xn, wr: xn ? xw / xn : null },

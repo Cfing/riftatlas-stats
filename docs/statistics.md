@@ -3,9 +3,9 @@
 Every number the dashboard shows, and exactly how it is computed. Nothing here assumes what happened inside a game
 beyond what the match data states. All rates carry a **Wilson 95% interval**; small samples are marked, never hidden.
 
-**The unit of every statistic is the match.** A best-of-three counts once, whatever its number of games (and so does a
-best-of-one). Losing every match 1-2 is a 0% match win rate, however many games were won on the way. Games are only the raw
-material a match is built from.
+**The unit of every win rate is the match.** A best-of-three counts once, whatever its number of games (and so does a
+best-of-one). Losing every match 1-2 is a 0% match win rate, however many games were won on the way. Two things are counted in
+games because they are properties of a single game: play order and the cards.
 
 ## What counts as a match
 - A **game** is recorded only with full data: result known **and** play order recorded live. (Games from before the
@@ -32,12 +32,12 @@ opponent is *their* legend.
 |---|---|
 | Match win rate | **the headline number.** wins / (wins + losses) over matches, Wilson interval |
 | Last 10 / 20 matches | the same over the latest matches |
-| On the play / on the draw | match win rate when I started **game 1** first / second. Game 1 order is random, so the two are comparable; later games are not used because the loser of a game chooses the next order. **Δ** = play − draw (percentage points) |
+| On the play / on the draw | **per game**: win rate of the games I started first / second (the games of the finished matches). After a loss the loser chooses the next order, so later games mix luck with a decision; that is part of how I actually play. **Δ** = play − draw (percentage points) |
 | Match scores | how finished best-of-threes ended (2-0, 2-1, 1-2, 0-2), only when every game is recorded |
 | Choice after a loss | in game 2/3 the loser picks: how often I chose to go first (a count of decisions) |
 | Comeback rate | matches won after losing game 1 |
 | Closeout rate | matches won after winning game 1 |
-| Matchups | per opponent legend: match record and win rate, play/draw split, share of matches faced. The heatmap on the Matchups tab is by match |
+| Matchups | per opponent legend: match record and win rate, play/draw split (per game), share of matches faced. The heatmap on the Matchups tab is by match |
 | Trend | rolling match win rate over the last 20 matches (shorter at the start) and the running total |
 | Streak | consecutive match wins or losses |
 | Mulligans | match win rate by number of cards redrawn in game 1 (0, 1, 2) |

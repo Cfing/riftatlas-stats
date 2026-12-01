@@ -171,8 +171,8 @@ test('deckReport: first/second split, BO3 metrics, per-opponent, wilson', () => 
   games.b1.iWentFirst = false; games.b2.iWentFirst = true;
   const list = C.filterGames(games, { legend: 'Nasus' });
   const s = A.deckReport(list);
-  assert.equal(s.first.n, 1); assert.equal(s.first.w, 1); // match A: I started game 1 first
-  assert.equal(s.second.n, 1); assert.equal(s.second.w, 1); // match B: I started game 1 second
+  assert.equal(s.first.n, 3); assert.equal(s.first.w, 2); // play order is per game: a1 L, a2 W, b2 W
+  assert.equal(s.second.n, 2); assert.equal(s.second.w, 2); // a3 W, b1 W
   assert.equal(s.matches.w, 2);
   assert.equal(s.matches.n, 2);
   assert.equal(s.bo3.comeback.n, 1); assert.equal(s.bo3.comeback.w, 1);

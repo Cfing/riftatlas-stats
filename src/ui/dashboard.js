@@ -33,9 +33,9 @@
     return [
       U.kpi('Match win rate', U.pct(m.wr), U.tone(m), `${U.rc(m)} · ${matchesOf(m.n)}${m.inferred ? ` · ${m.inferred} unfinished` : ''}`),
       U.kpi('Last 10 matches', U.pct(r.form.last10.wr), U.tone(r.form.last10), `${U.rc(r.form.last10)}`),
-      U.kpi('On the play', U.pct(r.first.wr), U.tone(r.first), `${U.rc(r.first)} · started game 1 first`),
-      U.kpi('On the draw', U.pct(r.second.wr), U.tone(r.second), `${U.rc(r.second)} · started game 1 second`),
-      U.kpi('Play − draw', r.delta === null ? '–' : U.pp(r.delta), r.delta === null ? '' : (r.delta >= 0 ? 'good' : 'bad'), 'match win rate on the play minus on the draw'),
+      U.kpi('On the play', U.pct(r.first.wr), U.tone(r.first), `${U.rc(r.first)} · ${gamesOf(r.first.n)}`),
+      U.kpi('On the draw', U.pct(r.second.wr), U.tone(r.second), `${U.rc(r.second)} · ${gamesOf(r.second.n)}`),
+      U.kpi('Play − draw', r.delta === null ? '–' : U.pp(r.delta), r.delta === null ? '' : (r.delta >= 0 ? 'good' : 'bad'), 'game win rate on the play minus on the draw'),
       U.kpi('Current streak', r.form.streak.type ? `${r.form.streak.n}${r.form.streak.type === 'win' ? 'W' : 'L'}` : '–', r.form.streak.type === 'win' ? 'good' : r.form.streak.type === 'loss' ? 'bad' : '', 'matches in a row'),
     ].join('');
   }
@@ -52,7 +52,7 @@
     const rows = A().deckTable(ctx.list, ctx.now).filter((d) => d.matches.n).map((d) => `<tr class="click" data-a="goto-deck" data-v="${U.esc(d.legend)}">
       <td class="l">${U.legendChip(U.shortLegend(d.legend), d.code, U.esc(d.legend.split(',')[1] ? d.legend.split(',').slice(1).join(',').trim() : ''))}</td>
       <td>${d.matches.n}<div class="sub">${U.rc(d.matches)}</div></td><td>${U.wrCell(d.matches, MU)}</td>
-      <td>${U.wrCell(d.first, { noBar: true, ...MU })}<div class="sub">${U.rc(d.first)}</div></td><td>${U.wrCell(d.second, { noBar: true, ...MU })}<div class="sub">${U.rc(d.second)}</div></td>
+      <td>${U.wrCell(d.first, { noBar: true, ...GU })}<div class="sub">${U.rc(d.first)}</div></td><td>${U.wrCell(d.second, { noBar: true, ...GU })}<div class="sub">${U.rc(d.second)}</div></td>
       <td class="muted">${U.ago(d.lastPlayed, ctx.now)}</td></tr>`).join('');
     return `<div class="stack">
       <div class="grid g6">${kpis(r)}</div>
@@ -99,8 +99,8 @@
     const title = U.esc(ctx.deck) + (ctx.opp ? ` <span class="faint">vs</span> ${U.esc(ctx.opp)}` : '');
     const mm = r.matchups.map((m) => `<tr${m.legend === 'Unknown' ? '' : ` class="click" data-a="goto-opp" data-v="${U.esc(m.legend)}"`}>
       <td class="l">${U.legendChip(U.shortLegend(m.legend), m.code)}</td><td>${m.matches.n}<div class="sub">${U.rc(m.matches)}</div></td><td>${U.wrCell(m.matches, MU)}</td>
-      <td>${m.first.n ? U.wrCell(m.first, { noBar: true, ...MU }) + `<div class="sub">${U.rc(m.first)}</div>` : '<span class="faint">–</span>'}</td>
-      <td>${m.second.n ? U.wrCell(m.second, { noBar: true, ...MU }) + `<div class="sub">${U.rc(m.second)}</div>` : '<span class="faint">–</span>'}</td></tr>`).join('');
+      <td>${m.first.n ? U.wrCell(m.first, { noBar: true, ...GU }) + `<div class="sub">${U.rc(m.first)}</div>` : '<span class="faint">–</span>'}</td>
+      <td>${m.second.n ? U.wrCell(m.second, { noBar: true, ...GU }) + `<div class="sub">${U.rc(m.second)}</div>` : '<span class="faint">–</span>'}</td></tr>`).join('');
     const mull = r.mulligans.some((m) => m.n) ? r.mulligans.map((m) => `<div class="row" style="margin:7px 0"><div style="width:96px" class="muted">${m.cards === 0 ? 'Kept all' : `Redrew ${m.cards}`}</div><div class="sp">${U.wrCell(m, MU)}</div><div class="faint" style="width:60px;text-align:right">n=${m.n}</div></div>`).join('')
       : '<div class="faint">Recorded from new matches.</div>';
     const scoreTotal = r.bo3.scores.reduce((s, x) => s + x.n, 0);
@@ -253,11 +253,11 @@
         <label class="row" style="margin:8px 0"><input type="checkbox" data-a="keep" ${d.settings.keepIncomplete ? 'checked' : ''}> Keep games without play order (normally dropped)</label>
         <div style="margin-top:14px" class="row wrap"><button class="btn" data-a="discard">Remove games without play order now</button><button class="btn danger" data-a="clear">Delete all data</button></div></div>
       <div class="card" style="grid-column:1/-1"><h3>Definitions</h3><details class="def" open><summary>What the numbers mean</summary><dl>
-        <dt>Match</dt><dd>A best-of-three counts once, whatever its number of games, and so does a best-of-one. Every rate in the extension is a rate of matches (card statistics excepted, below), with a 95% interval (Wilson); dimmed numbers have fewer than ${U.MIN_N} matches.</dd>
+        <dt>Match</dt><dd>A best-of-three counts once, whatever its number of games, and so does a best-of-one. Every win rate in the extension is a rate of matches (play order and card statistics excepted, below), with a 95% interval (Wilson); dimmed numbers have fewer than ${U.MIN_N} matches.</dd>
         <dt>Unfinished match</dt><dd>Opponent left and nobody reported a result: decided by the standing. Tied or ahead = win, behind = loss. Marked with ~.</dd>
-        <dt>On the play / on the draw</dt><dd>Match win rate when you started game 1 first / second. Game 1 order is random; after a loss you choose the next one, so later games are not part of this.</dd>
+        <dt>On the play / on the draw</dt><dd>Win rate of the games you started first / second (counted in games: the order belongs to each game, and after a loss you choose it).</dd>
         <dt>Comeback / closeout</dt><dd>Matches won after losing / winning game 1.</dd>
-        <dt>Cards</dt><dd>The one exception: card statistics are per game, because a card is held in a particular game and decks can change between games.</dd>
+        <dt>Cards</dt><dd>Card statistics are per game too, because a card is held in a particular game and decks can change between games.</dd>
         <dt>Seen (cards)</dt><dd>A copy was in your hand: kept opening hand or drawn later. Cards sent back by a mulligan are not counted; rewound draws are removed.</dd>
         <dt>Boost when drawn</dt><dd>Win rate when first drawn after the opening hand minus win rate when never seen (the same idea as 17Lands’ IWD).</dd>
         <dt>Opponent cards</dt><dd>Cards the opponent played in a game. Frequency only.</dd></dl></details></div>
