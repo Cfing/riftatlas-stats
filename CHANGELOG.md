@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 - **Win rates are about matches now.** A best-of-three counts once, whatever its games, so losing every match 1-2 is a 0% win rate.
   Game win rates are gone: match win rate (headline), last 10 matches, trend and streak per match,
   match scores (2-0, 2-1, 1-2, 0-2), mulligans by game 1, match length, matchup tables and heatmap by match.
