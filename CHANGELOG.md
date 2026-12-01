@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **Everything is about matches now.** A best-of-three counts once, whatever its games, so losing every match 1-2 is a 0% win rate.
+  Game-level win rates are gone: match win rate (headline), last 10 matches, trend and streak per match, play order as the order of game 1,
+  match scores (2-0, 2-1, 1-2, 0-2), mulligans by game 1, match length, matchup tables and heatmap by match.
+- Card statistics are per match: a card is seen when a copy reached your hand in any game of the match; the opponent's cards likewise.
+- The Games tab is now History: one row per match (score, game 1 order, length) and removing a row removes the whole match.
 - Fix: the simple panel's best and toughest matchups counted games; they now show match records (a best-of-three counts once).
 
 ## 1.0.0

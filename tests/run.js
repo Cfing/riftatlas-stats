@@ -79,7 +79,7 @@ test('join: opponent left after game 1 (series incomplete) still resolves', () =
   assert.equal(s.matches.pending, 0);
   assert.equal(s.matches.w, 1);
   assert.equal(s.matches.inferred, 1);
-  assert.equal(s.games.w, 1);
+  assert.equal(s.second.n, 1); // I went second in game 1
 });
 
 test('unfinished games/matches: tied or ahead = win, behind = loss; running ones stay open', () => {
@@ -171,11 +171,10 @@ test('deckReport: first/second split, BO3 metrics, per-opponent, wilson', () => 
   games.b1.iWentFirst = false; games.b2.iWentFirst = true;
   const list = C.filterGames(games, { legend: 'Nasus' });
   const s = A.deckReport(list);
-  assert.equal(s.games.w, 4); assert.equal(s.games.l, 1);
-  assert.equal(s.first.n, 3); assert.equal(s.first.w, 2); // a1 L, a2 W, b2 W
-  assert.equal(s.second.n, 2); assert.equal(s.second.w, 2); // a3 W, b1 W
+  assert.equal(s.first.n, 1); assert.equal(s.first.w, 1); // match A: I started game 1 first
+  assert.equal(s.second.n, 1); assert.equal(s.second.w, 1); // match B: I started game 1 second
   assert.equal(s.matches.w, 2);
-  assert.equal(s.bo3.game1.n, 2);
+  assert.equal(s.matches.n, 2);
   assert.equal(s.bo3.comeback.n, 1); assert.equal(s.bo3.comeback.w, 1);
   assert.equal(s.bo3.choice.n, 1); assert.equal(s.bo3.choice.playFirst, 1); // lost a1 -> chose first in a2
   const opp = C.byOpponent(list);

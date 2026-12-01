@@ -5,15 +5,15 @@ Open source, unofficial, not affiliated with RiftAtlas or Riot Games.
 
 ## What it shows
 
-**Simple view** (the *Stats* button, bottom right): the deck you are about to play, at a glance.
-Win rate with interval, going first vs second, match record, game 1 and comeback rates, best / toughest
+**Simple view** (the *Stats+* button, bottom right): the deck you are about to play, at a glance.
+Match win rate with interval, going first vs second, comeback and closeout rates, best / toughest
 matchups, and the cards that help or hurt when drawn.
 
 ![Overview against one opponent](store/screenshots/2-against-an-opponent.png)
 
-**Dashboard** (the *Stats* entry next to "History & Replays"): Overview, Cards, Matchups, Games, Data. It opens on the deck selected in the lobby; "Your deck" and "vs" (opponent) above the tabs apply to every tab, and every count there is in matches.
+**Dashboard** (the *Stats* entry next to "History & Replays"): Overview, Cards, Matchups, History, Data. It opens on the deck selected in the lobby; "Your deck" and "vs" (opponent) above the tabs apply to every tab, and every count there is in matches.
 
-- **Deck performance** (Overview): match win rate first, then game win rate (95% intervals), on the play / on the draw, Best-of-three
+- **Deck performance** (Overview): match win rate (a best-of-three counts once) (95% intervals), on the play / on the draw, Best-of-three
   breakdown (game 1, post-board, comeback, closeout, your turn-order choice), trend, mulligans, game length.
 - **Card performance** (cards you held, no assumptions about what they did): win rate in hand, not seen,
   opening hand vs drawn later, by copies seen (0 / 1 / 2 / 3+), boost when drawn with a significance test,
@@ -22,7 +22,7 @@ matchups, and the cards that help or hurt when drawn.
 - **Opponent's hand** (on the board, during a game): if your opponent shows their hand and then hides it, the cards they held are
   drawn face-up on their hand until they play them or show the hand again. Hover a drawn card and press the round button to
   take it off when you know it left his hand (for example you discarded it).
-- **Unfinished games** (opponent left): tied or ahead counts as a win, behind as a loss; marked `~`.
+- **Unfinished matches** (opponent left): tied or ahead counts as a win, behind as a loss; marked `~`.
 - Rewinds are filtered out of card plays and draws.
 
 Exact definitions: [docs/statistics.md](docs/statistics.md).

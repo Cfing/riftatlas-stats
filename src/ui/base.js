@@ -184,7 +184,7 @@ details.def dt{color:var(--text);font-weight:600}details.def dd{margin:0;color:v
     const t = tone(r);
     const ci = r.ci ? `<s style="left:${(r.ci[0] * 100).toFixed(1)}%;width:${((r.ci[1] - r.ci[0]) * 100).toFixed(1)}%"></s>` : '';
     const bar = opts.noBar ? '' : `<span class="bar"><i class="fill-${t}" style="width:${(r.wr * 100).toFixed(1)}%"></i><u></u>${r.n >= 3 ? ci : ''}</span>`;
-    const tip = `${rc(r)} · ${r.n} ${opts.unit || 'games'}` +(r.ci ? ` · 95% interval ${pct(r.ci[0])}–${pct(r.ci[1])}` : '');
+    const tip = `${rc(r)} · ${r.n} ${opts.unit || 'matches'}` +(r.ci ? ` · 95% interval ${pct(r.ci[0])}–${pct(r.ci[1])}` : '');
     return `<span class="wr${small(r)}${opts.noBar ? ' nb' : ''}" title="${esc(tip)}"><span class="num ${t}">${pct(r.wr)}</span>${bar}</span>`;
   }
 
@@ -192,25 +192,25 @@ details.def dt{color:var(--text);font-weight:600}details.def dd{margin:0;color:v
 
   /** Rolling win-rate line chart. points from analytics.trend. */
   function trendChart(points, opts = {}) {
-    if (!points.length) return '<div class="empty">No games yet</div>';
+    if (!points.length) return '<div class="empty">No matches yet</div>';
     const W = opts.w || 760, H = opts.h || 190, pl = 34, pr = 14, pt = 12, pb = 24;
     const iw = W - pl - pr, ih = H - pt - pb;
     const x = (i) => pl + (points.length === 1 ? iw / 2 : (i / (points.length - 1)) * iw);
     const y = (v) => pt + (1 - v) * ih;
     const grid = [0, 0.25, 0.5, 0.75, 1].map((v) => `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0.5 ? 'rgba(255,255,255,.28)' : 'rgba(255,255,255,.08)'}" ${v === 0.5 ? 'stroke-dasharray="4 4"' : ''}/><text x="${pl - 6}" y="${y(v) + 4}" text-anchor="end" font-size="10.5" fill="#6f8399">${v * 100}</text>`).join('');
     const shown = points.map((p, i) => [p, i]).filter(([p]) => p.wr !== null);
-    if (!shown.length) return '<div class="empty">Not enough games for a trend yet</div>';
+    if (!shown.length) return '<div class="empty">Not enough matches for a trend yet</div>';
     const line = (key) => shown.map(([p, i], k) => `${k ? 'L' : 'M'}${x(i).toFixed(1)},${y(p[key]).toFixed(1)}`).join(' ');
     const roll = line('wr');
     const total = line('total');
     const area = `${roll} L${x(shown[shown.length - 1][1]).toFixed(1)},${y(0)} L${x(shown[0][1]).toFixed(1)},${y(0)} Z`;
     const last = shown[shown.length - 1][0];
-    const dotsSvg = points.length <= 80 ? shown.map(([p, i]) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.wr).toFixed(1)}" r="2.6" fill="${p.result === 'win' ? '#8fdcae' : '#e3a4a3'}" opacity=".9"><title>Game ${p.i}: ${p.result === 'win' ? 'win' : 'loss'} · rolling ${pct(p.wr)} (last ${p.n})</title></circle>`).join('') : '';
+    const dotsSvg = points.length <= 80 ? shown.map(([p, i]) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.wr).toFixed(1)}" r="2.6" fill="${p.result === 'win' ? '#8fdcae' : '#e3a4a3'}" opacity=".9"><title>Match ${p.i}: ${p.result === 'win' ? 'win' : 'loss'} · rolling ${pct(p.wr)} (last ${p.n})</title></circle>`).join('') : '';
     return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Win rate trend">${grid}
       <path d="${area}" fill="rgba(131,219,232,.08)"/><path d="${total}" fill="none" stroke="#6f8399" stroke-width="1.5" stroke-dasharray="3 3"/>
       <path d="${roll}" fill="none" stroke="#9fdff2" stroke-width="2"/>${dotsSvg}
       <text x="${x(points.length - 1) - 4}" y="${Math.max(y(last.wr) - 8, 12)}" text-anchor="end" font-size="12" font-weight="700" fill="#eef3ff">${pct(last.wr)}</text>
-      <text x="${pl}" y="${H - 6}" font-size="10.5" fill="#6f8399">game 1</text><text x="${W - pr}" y="${H - 6}" text-anchor="end" font-size="10.5" fill="#6f8399">game ${points.length}</text></svg>`;
+      <text x="${pl}" y="${H - 6}" font-size="10.5" fill="#6f8399">match 1</text><text x="${W - pr}" y="${H - 6}" text-anchor="end" font-size="10.5" fill="#6f8399">match ${points.length}</text></svg>`;
   }
 
   /** Horizontal comparison bars, e.g. play vs draw. rows: [{label, r}] */

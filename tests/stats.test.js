@@ -48,7 +48,7 @@ test('cardReport: GIH / OH / GD / GNS / copies buckets / IWD on a hand-checked s
     G({ result: 'loss', hand: hand([], []), deck: DECK }), //                 GNS
     G({ result: 'win', hand: hand([], []), deck: DECK }), //                  GNS
   ];
-  const { rows, games: used } = A.cardReport(games);
+  const { rows, matches: used } = A.cardReport(games);
   assert.equal(used, 8);
   const a = rows.find((r) => r.name === 'Alpha');
   assert.equal(a.n, 8);
@@ -81,8 +81,8 @@ test('cardReport: only games with BOTH hand and decklist count; opponent filter 
     G({ result: 'win', hand: null, deck: DECK }), // no hand -> ignored
     G({ result: 'win', hand: hand(['Alpha'], []), deck: null }), // no deck -> ignored
   ];
-  assert.equal(A.cardReport(games).games, 2);
-  assert.equal(A.cardReport(games, { oppLegend: 'Ornn' }).games, 1);
+  assert.equal(A.cardReport(games).matches, 2);
+  assert.equal(A.cardReport(games, { oppLegend: 'Ornn' }).matches, 1);
   const rows = A.cardVsLegend(games, 'Alpha');
   assert.equal(rows.length, 2);
   const sett = rows.find((r) => r.legend === 'Sett');
@@ -110,29 +110,28 @@ test('deckReport: play/draw, BO3 metrics, mulligans, matchups, trend (hand-built
     G({ series: 'C', gameNumber: 3, result: 'loss', first: false, opp: 'Sett', hand: hand([], [], 0), deck: DECK, seriesResult: 'loss' }),
   ];
   const r = A.deckReport(g, NOW);
-  assert.deepEqual([r.games.w, r.games.l], [5, 3]);
-  // first=true games: A2 W, B1 W, C1 W, C2 L -> 3-1 ; first=false: A1 L, A3 W, B2 W, C3 L -> 2-2
-  assert.deepEqual([r.first.w, r.first.l, r.second.w, r.second.l], [3, 1, 2, 2]);
-  near(r.delta, 0.75 - 0.5);
   assert.deepEqual([r.matches.w, r.matches.l], [2, 1]);
-  assert.deepEqual([r.bo3.game1.w, r.bo3.game1.l], [2, 1]); // A1 L, B1 W, C1 W
-  assert.deepEqual([r.bo3.postBoard.w, r.bo3.postBoard.l], [3, 2]);
+  // play order is the order of game 1: B and C started on the play (B won, C lost), A on the draw (won)
+  assert.deepEqual([r.first.w, r.first.l, r.second.w, r.second.l], [1, 1, 1, 0]);
+  near(r.delta, 0.5 - 1);
+  // score of each best-of-three: A 2-1, B 2-0, C 1-2
+  assert.deepEqual(r.bo3.scores.map((s) => s.n), [1, 1, 1, 0]);
   assert.deepEqual([r.bo3.comeback.w, r.bo3.comeback.n], [1, 1]); // A
   assert.deepEqual([r.bo3.closeout.w, r.bo3.closeout.n], [1, 2]); // B won, C lost
   // I lost A1 (then went first in A2) and C2 (then went second in C3): 2 choices, 1 "play first"
   assert.deepEqual([r.bo3.choice.n, r.bo3.choice.playFirst], [2, 1]);
-  // mulligans: 0 -> A1,B1,B2,C1,C2,C3 = 6 games (3W 3L? A1 L, B1 W, B2 W, C1 W, C2 L, C3 L) = 3-3 ; 1 -> A2 W ; 2 -> A3 W
-  assert.deepEqual(r.mulligans.map((m) => [m.w, m.l]), [[3, 3], [1, 0], [1, 0]]);
+  // mulligans are the game 1 hand of each match: all three kept everything
+  assert.deepEqual(r.mulligans.map((m) => [m.w, m.l]), [[2, 1], [0, 0], [0, 0]]);
   const sett = r.matchups.find((m) => m.legend === 'Sett');
-  assert.equal(sett.all.n, 6);
-  near(sett.share, 6 / 8);
-  assert.equal(r.trend.length, 8);
-  near(r.trend.at(-1).total, 5 / 8);
+  assert.deepEqual([sett.matches.w, sett.matches.l], [1, 1]);
+  near(sett.share, 2 / 3);
+  assert.equal(r.trend.length, 3);
+  near(r.trend.at(-1).total, 2 / 3);
   assert.equal(r.form.streak.type, 'loss');
-  assert.equal(r.form.streak.n, 2);
+  assert.equal(r.form.streak.n, 1);
 });
 
-test('opponentCards: seen per game once, ignores tokens/hidden, shows my record', () => {
+test('opponentCards: seen per match once, ignores tokens/hidden, shows my record', () => {
   const play = (by, how, card) => [1, by, how, card, null];
   const games = [
     G({ result: 'win', opp: 'Vex', plays: [play('opp', 'board', 'Sprite'), play('opp', 'board', 'Sprite'), play('opp', 'token', 'Gold'), play('me', 'board', 'Mine')] }),
@@ -141,12 +140,12 @@ test('opponentCards: seen per game once, ignores tokens/hidden, shows my record'
     G({ result: 'win', opp: 'Vex', plays: null }),
   ];
   const v = A.opponentCards(games, 'Vex');
-  assert.equal(v.games, 2);
+  assert.equal(v.matches, 2);
   const s = v.rows.find((r) => r.name === 'Sprite');
   assert.equal(s.seen, 2);
   assert.deepEqual([s.mine.w, s.mine.l], [1, 1]);
   assert.equal(v.rows.find((r) => r.name === 'Gold'), undefined);
-  assert.equal(A.opponentCards(games).games, 3);
+  assert.equal(A.opponentCards(games).matches, 3);
 });
 
 test('cardImpact: in hand minus not seen, needs games on both sides, ranks both ends', () => {
@@ -172,11 +171,62 @@ test('deckReport matchups carry the match record per opponent', () => {
   ];
   const r = A.deckReport(games);
   const x = r.matchups.find((m) => m.legend === 'X');
-  assert.equal(x.all.n, 3);
+  assert.equal(x.matches.n, 1);
   assert.deepEqual([x.matches.w, x.matches.l, x.matches.n], [1, 0, 1]);
   const y = r.matchups.find((m) => m.legend === 'Y');
   assert.deepEqual([y.matches.w, y.matches.l], [0, 1]);
   assert.deepEqual([A.matrix(games).cell('Nasus', 'X').n, A.matrix(games).cell('Nasus', 'Y').n], [1, 1]);
+});
+
+test('the unit is the match: losing every best-of-three 1-2 is a 0% win rate, not 33%', () => {
+  const games = [];
+  for (const id of ['A', 'B', 'C']) {
+    games.push(G({ series: id, gameNumber: 1, result: 'win', seriesResult: 'loss' }), G({ series: id, gameNumber: 2, result: 'loss', seriesResult: 'loss' }), G({ series: id, gameNumber: 3, result: 'loss', seriesResult: 'loss' }));
+  }
+  const r = A.deckReport(games, NOW);
+  assert.deepEqual([r.matches.w, r.matches.l, r.matches.wr], [0, 3, 0]);
+  assert.equal(r.trend.length, 3, 'the trend has a point per match');
+  assert.equal(r.recent.length, 3);
+  assert.deepEqual(r.bo3.scores.map((x) => x.n), [0, 0, 3, 0]);
+  assert.equal(A.matches(games, NOW).n, 3);
+});
+
+test('match records: play order is game 1, unfinished matches are left out, a missing game 1 has no order', () => {
+  const games = [
+    G({ series: 'A', gameNumber: 1, result: 'win', first: false, seriesResult: 'win' }), G({ series: 'A', gameNumber: 2, result: 'win', first: true, seriesResult: 'win' }),
+    G({ series: 'B', gameNumber: 2, result: 'win', first: true, seriesResult: 'win' }), // game 1 was never recorded
+  ];
+  const open = G({ series: 'P', gameNumber: 1, result: 'win', first: true });
+  open.seriesInProgress = true; open.startedAt = NOW - 60000; open.endedAt = NOW - 30000; // still being played, game 1 just ended
+  const M = A.matchRecords([...games, open], NOW);
+  assert.equal(M.done.length, 2);
+  assert.equal(M.pending, 1);
+  const a = M.done.find((m) => m.games[0].seriesId === 'A');
+  assert.equal(a.first, false, 'game 1 decides, not the later games');
+  assert.deepEqual([a.gamesWon, a.gamesLost, a.complete], [2, 0, true]);
+  const b = M.done.find((m) => m.games[0].seriesId === 'B');
+  assert.equal(b.first, null);
+  assert.equal(b.complete, false);
+});
+
+test('cards by match: seen in any game of the match, and only games with card data are used', () => {
+  const m1 = [
+    G({ series: 'A', gameNumber: 1, result: 'loss', seriesResult: 'win', hand: hand([], []), deck: DECK }), // Alpha not seen in game 1
+    G({ series: 'A', gameNumber: 2, result: 'win', seriesResult: 'win', hand: hand(['Alpha'], []), deck: DECK }), // seen in game 2 (opening hand)
+    G({ series: 'A', gameNumber: 3, result: 'win', seriesResult: 'win', hand: hand([], ['Alpha']), deck: DECK }),
+  ];
+  const m2 = [
+    G({ series: 'B', gameNumber: 1, result: 'loss', seriesResult: 'loss', hand: hand([], []), deck: DECK }),
+    G({ series: 'B', gameNumber: 2, result: 'loss', seriesResult: 'loss', hand: null, deck: null }), // no card data: ignored
+  ];
+  const r = A.cardReport([...m1, ...m2], { now: NOW });
+  assert.equal(r.matches, 2, 'two matches, not five games');
+  const a = r.rows.find((x) => x.name === 'Alpha');
+  assert.equal(a.n, 2);
+  assert.deepEqual([a.gih.w, a.gih.l], [1, 0], 'match A had it in hand in some game');
+  assert.deepEqual([a.gns.w, a.gns.l], [0, 1], 'match B never did');
+  assert.deepEqual([a.oh.n, a.gd.n], [1, 0], 'opening hand in some game puts the match in OH, not in GD');
+  assert.equal(a.oh.n + a.gd.n, a.gih.n);
 });
 
 test('matrix and deckTable aggregate by legend', () => {
@@ -188,7 +238,7 @@ test('matrix and deckTable aggregate by legend', () => {
   const t = A.deckTable(games);
   assert.equal(t.length, 2);
   near(t.find((r) => r.legend === 'A').share, 2 / 3);
-  assert.equal(A.gameLog(games)[0].id, games[2].id); // newest first
+  assert.equal(A.matchLog(games)[0].id, games[2].id); // newest first
 });
 
 console.log(`\n${passed} stats tests passed`);

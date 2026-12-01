@@ -38,7 +38,7 @@
         data, key, lists: new Map(),
         base: C.filterGames(data.games, { richOnly: !s.keepIncomplete, since }),
       });
-      memo.decks = A.deckTable(memo.base);
+      memo.decks = A.deckTable(memo.base, now);
     }
     const { base, decks } = memo;
     const cached = (k, make) => { if (!memo.lists.has(k)) memo.lists.set(k, make()); return memo.lists.get(k); };
@@ -54,12 +54,12 @@
     const opponents = cached('o|' + (deck || '') + '|' + minute, () => {
       const by = new Map();
       for (const g of deckBase) if (g.oppLegend) { if (!by.has(g.oppLegend)) by.set(g.oppLegend, []); by.get(g.oppLegend).push(g); }
-      return [...by.entries()].map(([legend, gs]) => ({ legend, games: gs.length, matches: A.matches(gs, now).n }))
-        .sort((a, b) => b.matches - a.matches || b.games - a.games || a.legend.localeCompare(b.legend));
+      return [...by.entries()].map(([legend, gs]) => ({ legend, matches: A.matches(gs, now).n }))
+        .sort((a, b) => b.matches - a.matches || a.legend.localeCompare(b.legend));
     });
     const opp = ui.opp && opponents.some((o) => o.legend === ui.opp) ? ui.opp : null;
     const list = opp ? cached('l|' + (deck || '') + '|' + opp, () => deckBase.filter((g) => g.oppLegend === opp)) : deckBase;
-    const count = cached('c|' + (deck || '') + '|' + (opp || '') + '|' + minute, () => ({ matches: A.matches(list, now).n, games: list.length }));
+    const count = cached('c|' + (deck || '') + '|' + (opp || '') + '|' + minute, () => ({ matches: A.matches(list, now).n }));
     const deckMatches = opp ? cached('cd|' + (deck || '') + '|' + minute, () => A.matches(deckBase, now).n) : count.matches;
     const panelDeck = pick(ui.panelDeck) || auto;
     const deckList = panelDeck ? cached('p|' + panelDeck, () => base.filter((g) => g.myLegend === panelDeck)) : [];

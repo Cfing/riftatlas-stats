@@ -10,8 +10,8 @@ Match win rates by deck, card and opponent for RiftAtlas, plus tracking of the c
 ## Description
 RiftAtlas Stats+ turns your RiftAtlas games into statistics, without leaving the site and without sending anything anywhere.
 
-- Match win rate first (a best-of-three counts once), then game win rate, with 95% intervals.
-- Going first versus going second, game 1, comeback and closeout rates, trend, mulligans and game length.
+- Everything is counted in matches (a best-of-three counts once, whatever its games), with 95% intervals.
+- Going first versus going second, match scores, comeback and closeout rates, trend, mulligans and match length.
 - Card performance by cards you held: win rate in hand, not seen, opening hand versus drawn later, boost when drawn.
 - Matchups: your decks against their legends, by match, plus the cards your opponents play and how your own cards perform against one opponent.
 - Opponent hand: if your opponent shows their hand and then hides it, the cards they held are drawn face-up on their hand until they leave it or the hand is shown again.

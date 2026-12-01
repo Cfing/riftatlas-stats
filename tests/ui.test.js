@@ -34,7 +34,7 @@ test('simple panel renders with real-shaped data', () => {
   const ctx = ctxFor(games, UI({ mode: 'panel' }));
   const html = U.renderPanel({ ...ctx, deck: ctx.panelDeck });
   clean(html, 'panel');
-  assert.match(html, /Going first/);
+  assert.match(html, /On the play/);
   assert.match(html, /Best matchups/);
 });
 
@@ -49,7 +49,7 @@ test('panel best and toughest matchups are match records', () => {
 });
 
 test('every dashboard tab renders cleanly (all decks, one deck, one opponent)', () => {
-  for (const tab of ['overview', 'cards', 'matchups', 'games', 'data']) {
+  for (const tab of ['overview', 'cards', 'matchups', 'history', 'data']) {
     for (const extra of [{}, { deck: '*' }, { deck: '*', opp: 'Sett, The Boss' }, { deck: 'Nasus, Curator of the Sands' }, { opp: 'Sett, The Boss' }, { period: '7' }, { deck: 'Akali, Rogue Assassin', opp: 'Riven, The Exile' }]) {
       const ctx = ctxFor(games, UI({ tab, ...extra }));
       clean(U.renderDashBody(ctx), `${tab} ${JSON.stringify(extra)}`);
@@ -75,11 +75,11 @@ test('cards tab: sorting keys, min filter, expanded card', () => {
 test('degenerate data: nothing, one game, no card data, no play order', () => {
   const none = ctxFor({}, UI({ tab: 'overview' }));
   clean(U.renderPanel({ ...none, deck: none.panelDeck }), 'empty panel');
-  for (const tab of ['overview', 'cards', 'matchups', 'games', 'data']) clean(U.renderDashBody(ctxFor({}, UI({ tab }))), 'empty ' + tab);
+  for (const tab of ['overview', 'cards', 'matchups', 'history', 'data']) clean(U.renderDashBody(ctxFor({}, UI({ tab }))), 'empty ' + tab);
 
   const one = Object.values(games).slice(0, 1);
   const g1 = Object.fromEntries(one.map((g) => [g.id, { ...g, hand: null, deck: null, plays: null, turns: null }]));
-  for (const tab of ['overview', 'cards', 'matchups', 'games', 'data']) clean(U.renderDashBody(ctxFor(g1, UI({ tab }))), 'one game ' + tab);
+  for (const tab of ['overview', 'cards', 'matchups', 'history', 'data']) clean(U.renderDashBody(ctxFor(g1, UI({ tab }))), 'one game ' + tab);
   clean(U.renderPanel({ ...ctxFor(g1, UI({ mode: 'panel' })), deck: Object.values(g1)[0].myLegend }), 'one game panel');
 
   // games without play order are not shown (richOnly) -> same as empty
@@ -87,9 +87,13 @@ test('degenerate data: nothing, one game, no card data, no play order', () => {
   assert.equal(ctxFor(noOrder, UI()).base.length, 0);
 });
 
-test('inferred (unfinished) games are marked', () => {
-  const log = U.renderDashBody(ctxFor(games, UI({ tab: 'games' })));
-  assert.match(log, /Win ~|Loss ~/);
+test('inferred (unfinished) matches are marked', () => {
+  const src = Object.values(games)[0];
+  // a best-of-three the opponent left after game 1, with no declared winner: decided by the standing
+  const left = { ...src, id: 'left-1', seriesId: 'left', gameNumber: 1, matchFormat: 'bo3', result: 'win', seriesResult: null, seriesInProgress: false, startedAt: Date.now() - 3 * 3600000, endedAt: Date.now() - 3 * 3600000 + 600000 };
+  const log = U.renderDashBody(ctxFor({ ...games, [left.id]: left }, UI({ tab: 'history', deck: '*' })));
+  assert.match(log, /Win ~/);
+  assert.match(log, /remove-match/);
 });
 
 test('html escaping: a hostile legend / card name cannot inject markup', () => {
@@ -99,7 +103,7 @@ test('html escaping: a hostile legend / card name cannot inject markup', () => {
     hand: { ...x.hand, opening: x.hand.opening.map((h, i) => (i === 0 ? [h[0], '<b>evil</b>'] : h)) },
   }));
   const hostile = Object.fromEntries(g.map((x) => [x.id, x]));
-  for (const tab of ['overview', 'cards', 'matchups', 'games']) {
+  for (const tab of ['overview', 'cards', 'matchups', 'history']) {
     const html = U.renderDashBody(ctxFor(hostile, UI({ tab, openCard: '<b>evil</b>' })));
     assert.ok(!/<img src=x/.test(html) && !/<script>/.test(html) && !/<b>evil<\/b>/.test(html), 'unescaped markup in ' + tab);
   }
@@ -132,11 +136,12 @@ test('context: lists keep their identity between renders and change with data or
 test('selection bar and context count matches, not games', () => {
   const ctx = ctxFor(games, UI());
   const d = ctx.decks.find((x) => x.legend === ctx.deck);
-  assert.ok(d.matches.n < d.games.n, 'the fixture has best-of-threes, so matches are fewer than games');
+  const nGames = ctx.list.length;
+  assert.ok(d.matches.n < nGames, 'the fixture has best-of-threes, so matches are fewer than games');
   const bar = U.renderFilters(ctx).split('<span class="sp">')[0]; // the selectors; the right-hand summary shows both
   assert.match(bar, new RegExp(U.esc(U.shortLegend(ctx.deck)) + ' · ' + d.matches.n + ' match'));
-  assert.ok(!new RegExp(' · ' + d.games.n + ' game').test(bar) && !/\(\d+\)/.test(bar), 'no game counts in the selectors');
-  assert.deepEqual(ctx.count, { matches: ctx.deckMatches, games: ctx.list.length });
+  assert.ok(!/game/i.test(bar), 'no game counts in the selectors');
+  assert.deepEqual(ctx.count, { matches: ctx.deckMatches });
   assert.equal(ctx.count.matches, C.analytics.matches(ctx.list, ctx.now).n);
   assert.equal(ctx.opponents.reduce((s, o) => s + o.matches, 0), ctx.deckMatches, 'opponent counts add up to the deck');
   assert.equal(U.renderFilters(ctxFor(games, UI({ tab: 'data' }))), '', 'no selection on the data tab');

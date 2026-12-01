@@ -13,7 +13,7 @@
     tab: 'overview', deck: null, panelDeck: null, opp: null, period: 'all',
     cardSort: { k: 'iwd', dir: -1 }, cardMin: 5, openCard: null, page: 1,
     confirm: null, // pending destructive action: 'discard' | 'clear' | 'remove'
-    confirmId: null, // the game a 'remove' confirmation is about
+    confirmId: null, // the match (JSON list of game ids) a 'remove' confirmation is about
   };
   const state = { data: null, detected: null, sig: '' };
 
@@ -38,7 +38,7 @@
 
   const CONFIRM = {
     discard: ['Remove games without play order?', 'Every finished game that has no play-order data is removed from this browser. The site’s history can bring them back, but they are dropped again unless "Keep games without play order" is ticked.', 'Remove games'],
-    remove: ['Remove this game?', 'The game is removed from your statistics in this browser. It will not be imported again. The site keeps its own history.', 'Remove game'],
+    remove: ['Remove this match?', 'The match, with all of its games, is removed from your statistics in this browser. It will not be imported again. The site keeps its own history.', 'Remove match'],
     clear: ['Delete all stored data?', 'Every game, card record and setting kept by this extension in this browser is deleted. This cannot be undone.', 'Delete everything'],
   };
   function confirmDialog() {
@@ -103,14 +103,14 @@
     'export-csv'() { download('riftatlas-stats.csv', C.toCSV(state.data.games), 'text/csv'); },
     discard() { ui.confirm = 'discard'; render(); },
     clear() { ui.confirm = 'clear'; render(); },
-    'remove-game'(el) { ui.confirm = 'remove'; ui.confirmId = el.dataset.v; render(); },
+    'remove-match'(el) { ui.confirm = 'remove'; ui.confirmId = el.dataset.v; render(); }, // data-v: JSON list of the match's game ids
     'confirm-no'() { ui.confirm = null; render(); },
     async 'confirm-yes'() {
       const what = ui.confirm;
       ui.confirm = null;
       if (what === 'discard') await S.discardNow();
       else if (what === 'clear') await S.clearAll();
-      else if (what === 'remove' && ui.confirmId) await S.removeGames([ui.confirmId]);
+      else if (what === 'remove' && ui.confirmId) { const ids = JSON.parse(ui.confirmId); if (Array.isArray(ids)) await S.removeGames(ids.map(String)); }
       ui.confirmId = null;
       render();
     },
