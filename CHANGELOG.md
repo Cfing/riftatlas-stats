@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Fix: the simple panel's best and toughest matchups counted games; they now show match records (a best-of-three counts once).
+
 ## 1.0.0
 - Renamed to **RiftAtlas Stats+**.
 - The simple panel has a fixed size, so it no longer grows and shrinks when you switch decks; its content scrolls inside it.

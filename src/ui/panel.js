@@ -12,7 +12,7 @@
     if (!rows.length) return '<div class="faint" style="font-size:12.5px">None yet</div>';
     return rows.map((m) => `<div class="row" style="margin:6px 0">
       ${U.art(m.code, 'sm')}<div class="sp" style="min-width:0"><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${U.esc(U.shortLegend(m.legend))}</div></div>
-      <span class="faint nowrap">${U.rc(m.all)}</span>${U.wrCell(m.all, { noBar: true })}</div>`).join('');
+      <span class="faint nowrap">${U.rc(m.matches)}</span>${U.wrCell(m.matches, { noBar: true, unit: 'matches' })}</div>`).join('');
   }
 
   function cardLines(rows, tone) {
@@ -40,9 +40,9 @@
     const worst = eligible.filter((c) => c.iwd.diff < 0).sort((a, b) => a.iwd.diff - b.iwd.diff).slice(0, 3);
     // "Best" only lists winning records and "Toughest" only losing ones (never a 1-2 as a best matchup).
     // 3+ games, or 2 games with the same result both times (2-0 / 0-2).
-    const opp = r.matchups.filter((m) => m.all.n >= 3 || (m.all.n === 2 && (m.all.w === 2 || m.all.l === 2)));
-    const bestM = opp.filter((m) => m.all.wr > 0.5).sort((a, b) => b.all.wr - a.all.wr || b.all.n - a.all.n).slice(0, 3);
-    const worstM = opp.filter((m) => m.all.wr < 0.5).sort((a, b) => a.all.wr - b.all.wr || b.all.n - a.all.n).slice(0, 3);
+    const opp = r.matchups.filter((m) => m.matches.n >= 3 || (m.matches.n === 2 && (m.matches.w === 2 || m.matches.l === 2)));
+    const bestM = opp.filter((m) => m.matches.wr > 0.5).sort((a, b) => b.matches.wr - a.matches.wr || b.matches.n - a.matches.n).slice(0, 3);
+    const worstM = opp.filter((m) => m.matches.wr < 0.5).sort((a, b) => a.matches.wr - b.matches.wr || b.matches.n - a.matches.n).slice(0, 3);
     const d = r.delta;
 
     return head + `<div class="bd stack">

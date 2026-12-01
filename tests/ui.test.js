@@ -38,6 +38,16 @@ test('simple panel renders with real-shaped data', () => {
   assert.match(html, /Best matchups/);
 });
 
+test('panel best and toughest matchups are match records', () => {
+  const ctx = ctxFor(games, UI({ mode: 'panel' }));
+  const r = C.analytics.deckReport(ctx.deckList, ctx.now);
+  const html = U.renderPanel({ ...ctx, deck: ctx.panelDeck });
+  const best = r.matchups.filter((m) => (m.matches.n >= 3 || (m.matches.n === 2 && m.matches.w === 2)) && m.matches.wr > 0.5).sort((a, b) => b.matches.wr - a.matches.wr || b.matches.n - a.matches.n)[0];
+  assert.ok(best, 'the fixture has a winning matchup');
+  const row = html.split('<div class="row" style="margin:6px 0">').find((s) => s.includes('>' + U.esc(U.shortLegend(best.legend)) + '</div>'));
+  assert.ok(row && row.includes('<span class="faint nowrap">' + U.rc(best.matches) + '</span>'), 'listed with its match record');
+});
+
 test('every dashboard tab renders cleanly (all decks, one deck, one opponent)', () => {
   for (const tab of ['overview', 'cards', 'matchups', 'games', 'data']) {
     for (const extra of [{}, { deck: '*' }, { deck: '*', opp: 'Sett, The Boss' }, { deck: 'Nasus, Curator of the Sands' }, { opp: 'Sett, The Boss' }, { period: '7' }, { deck: 'Akali, Rogue Assassin', opp: 'Riven, The Exile' }]) {
