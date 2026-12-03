@@ -6,7 +6,7 @@
 4. Commit, tag `v<version>`, push both.
 5. `gh release create v<version> dist/riftatlas-stats.zip dist/riftatlas-stats-<version>.zip --notes-file <the changelog section>`.
    The README's download link (`releases/latest/download/riftatlas-stats.zip`) then serves the new build.
-6. Chrome Web Store: upload `dist/riftatlas-stats-<version>.zip`; the listing text, permission justifications and privacy answers are in `store/listing.md`.
+6. Chrome Web Store: `npm run store:publish` (one-time setup in [store-api.md](store-api.md)), or upload `dist/riftatlas-stats-<version>.zip`; the listing text, permission justifications and privacy answers are in `store/listing.md`.
 7. Check the CI run on the pushed commit.
 
 Manual check before a release (the site is unofficial territory, so protocol changes show up here first): load the unpacked build,

@@ -8,7 +8,9 @@
                     "test":  "node tests/run.js \u0026\u0026 node tests/stats.test.js \u0026\u0026 node tests/ui.test.js && node tests/overlay.test.js \u0026\u0026 node tests/integration.test.js",
                     "dev":  "node dev/serve.js 8765",
                     "pack":  "node dev/pack.js",
-                    "icons":  "node dev/make-icons.js"
+                    "icons":  "node dev/make-icons.js",
+                    "store:auth":  "node dev/store-auth.js",
+                    "store:publish":  "node dev/store-publish.js"
                 },
     "repository":  {
                        "type":  "git",
