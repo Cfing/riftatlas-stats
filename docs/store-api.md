@@ -7,8 +7,14 @@ every update before it goes live.
 
 1. **Google Cloud project.** Open https://console.cloud.google.com/projectcreate and create a project (any name, no billing needed).
 2. **Enable the API.** In that project: *APIs & Services -> Library*, search **Chrome Web Store API**, press **Enable**.
-3. **Consent screen.** *APIs & Services -> OAuth consent screen* (or *Google Auth Platform*): user type **External**, app name and your
-   email, scope `.../auth/chromewebstore`. Then set the publishing status to **In production**. (While it is in "Testing", Google expires the
+3. **Consent screen.** *Google Auth Platform* (or *APIs & Services -> OAuth consent screen*): user type **External**, scope `.../auth/chromewebstore`.
+   The *Branding* page asks for these (Google will not switch the app to production without them):
+   - App name: `RiftAtlas Stats+ publisher`
+   - User support email and developer contact email: the publisher's own Google account email
+   - Application home page: `https://github.com/Cfing/riftatlas-stats`
+   - Privacy policy: `https://github.com/Cfing/riftatlas-stats/blob/main/PRIVACY.md`
+   - Authorized domain, if it asks for one: `github.com`
+   Then set the publishing status to **In production**. (While it is in "Testing", Google expires the
    refresh token after 7 days and the sign-in would have to be repeated weekly. In production a personal tool just shows an "unverified
    app" warning once.)
 4. **OAuth client.** *Credentials -> Create credentials -> OAuth client ID*, type **Desktop app**. Copy the client id and the client secret.
