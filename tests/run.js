@@ -416,6 +416,24 @@ test('hide: the known hand turns face-down, keeps its cards, and a new reveal re
   assert.equal(t.reveals().length, 2);
 });
 
+test('hide: the exact commits the live site sends (captured Dec 2026) keep the cards drawn', () => {
+  // reveal: zone_remove of his positional placeholders ("hand:0"...), then one zone_insert per shown card with its real id.
+  // hide:   zone_remove of those real ids, then one zone_insert of a positional placeholder per card.
+  seq = 0;
+  const t = createTracker(ME);
+  const ins = (card) => ({ op: 'zone_insert', playerId: OP, zone: 'hand', cards: [card] });
+  const names = ['Sabotage', 'Retreat', 'Cloud Drake'];
+  const real = names.map((n, i) => shown('id' + i, n, 'OGN-' + i));
+  t.commit(commit('set_hand_reveal', [revealEntry(OP)], [{ op: 'zone_remove', playerId: OP, zone: 'hand', cardIds: ['hand:0', 'hand:1', 'hand:2'] }, ...real.map(ins)]));
+  assert.deepEqual(t.knownHand().cards.map((c) => c[1]), names);
+  t.commit(commit('set_hand_reveal', [{ ...E(OP, 'Bob hid their hand: Sabotage, Retreat, Cloud Drake.', 6), actionType: 'set_hand_reveal', actionKind: 'inspect' }],
+    [{ op: 'zone_remove', playerId: OP, zone: 'hand', cardIds: ['id0', 'id1', 'id2'] }, ...[0, 1, 2].map((i) => ins({ id: 'hand:' + i, isPlaceholder: true }))]));
+  const k = t.knownHand();
+  assert.equal(k.faceDown, true);
+  assert.deepEqual(k.cards.map((c) => c[1]), names, 'all three are still known after the hide');
+  assert.deepEqual(k.played, []);
+});
+
 test('hide: the card swaps a hide commit carries are not cards leaving his hand', () => {
   // Live capture: the hide committed removals of the very cards the reveal had shown (the site swaps them for hidden ones).
   // Counting those as cards leaving his hand emptied the overlay the moment he hid it.
