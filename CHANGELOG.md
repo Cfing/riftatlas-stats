@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: the opponent hand overlay disappeared the moment he hid his hand. The hide commit swaps his shown cards for hidden ones, and those removals were counted as cards leaving his hand (a regression from 0.4.1). Reveal and hide commits no longer remove cards; plays, discards and sabotage still do.
+- A known card that leaves his hand after he hid it (played, discarded, lost to sabotage) is removed from the overlay automatically: the game announces it at the card's destination with its real id. A card he recycles into his deck is not identified by the game, so it stays until you remove it with the button.
 
 ## 1.1.0
 - **Win rates are about matches now.** A best-of-three counts once, whatever its games, so losing every match 1-2 is a 0% win rate.

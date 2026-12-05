@@ -53,8 +53,14 @@ RiftAtlas can change any of it. Nothing here comes from private documentation.
   that player's hand cards. Reveal: `zone_remove` of his positional placeholder ids (`hand:0`, `hand:1`, ...) then one `zone_insert` per shown
   card carrying the real card object (real id, `revealedToOpponent`). Hide: `zone_remove` of those real ids, then one `zone_insert` of a
   positional placeholder (`hand:N`, `isPlaceholder`) per card. The removals in these commits are a swap, not cards leaving his hand:
-  counting them emptied the overlay the moment he hid (fixed in 1.1.1). Hidden cards have positional ids, so a later move out of a hidden
-  hand cannot be matched to a revealed card by id.
+  counting them emptied the overlay the moment he hid (fixed in 1.1.1).
+- **Cards leaving a hidden hand** (captured live, Dec 2026). His hidden cards have positional ids (`hand:N`), so the removal says nothing about
+  which card left; the destination does. Discard (`move_cards_to_trash_batch`): `zone_remove` hand `hand:6`, then `zone_insert` into `trash`
+  with the real card (real id, name), log "Moved X from hand to trash." Play (`move_card`): `zone_remove` hand `hand:4`, then `zone_insert`
+  into `base` with the real card, log "Played X from hand to base." Recycle (`send_to_deck`): `zone_remove` hand `hand:5`, then `zone_insert`
+  into `deck` of a **placeholder** (`deck:32`), log "Moved a card into deck (bottom)." - the game does not say which card, so the extension
+  does not guess; the user removes it with the overlay's button. The real ids at the destination are the ids the reveal showed, which is how
+  `src/plays.js` removes a known card: a non-placeholder card inserted into a non-hand zone of his.
 - **Cards leaving a hand** (captured in a practice room, Nov 2026): a discard is the action `move_cards_to_trash_batch` with the op
   `zone_move { cardId, from: { playerId, zone: "hand" }, to: { playerId, zone: "trash", index } }` and the log text
   `"<Name> moved <Card> from hand to trash."`. `src/plays.js` removes a known card from the opponent's hand when a `zone_move` (or `zone_remove`)

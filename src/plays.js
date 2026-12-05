@@ -115,15 +115,21 @@
     }
 
     /**
-     * Cards that left the opponent's hand in one commit, by card id: a zone_move out of his hand (played, discarded,
-     * sabotaged, bounced...) or a zone_remove on it. Exact, and independent of what the log says. Whether the site sends
-     * the ids of cards he never showed is not known; the revealed cards' ids are the ones that matter here.
+     * Ids of cards that left the opponent's hand in one commit (played, discarded, sabotaged, bounced...), exact and independent
+     * of what the log says. Seen live (Dec 2026): once he hides his hand its cards only have positional ids ("hand:3"), so a card
+     * leaving it is announced by what happens at its destination: the card is inserted into the new zone (base, trash...) with its
+     * REAL id and name, the same id the reveal showed. A card going to the deck is inserted as a hidden placeholder, so it is NOT
+     * identified (recycling hides what it was) and stays on the list until the user removes it. While the hand is face-up, ids can
+     * also come from a zone_move out of it or a zone_remove on it.
      */
     function oppHandLeft(ops) {
       const out = [];
       for (const o of ops) {
         if (o.op === 'zone_move' && o.cardId && o.from && o.from.zone === 'hand' && o.from.playerId && o.from.playerId !== myPlayerId) out.push(o.cardId);
         else if (o.op === 'zone_remove' && o.zone === 'hand' && o.playerId && o.playerId !== myPlayerId) for (const id of o.cardIds || []) out.push(id);
+        else if (o.op === 'zone_insert' && o.zone !== 'hand' && o.playerId && o.playerId !== myPlayerId) {
+          for (const c of o.cards || []) if (c && c.id && c.name && !c.isPlaceholder) out.push(c.id);
+        }
       }
       return out;
     }

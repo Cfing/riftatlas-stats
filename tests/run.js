@@ -434,6 +434,33 @@ test('hide: the exact commits the live site sends (captured Dec 2026) keep the c
   assert.deepEqual(k.played, []);
 });
 
+test('after a hide: a known card that appears at its destination leaves the list, a recycled one is not assumed', () => {
+  // Live capture (Dec 2026), hand hidden: positional ids in zone_remove, the real card (real id, name) inserted at the destination.
+  seq = 0;
+  const t = createTracker(ME);
+  const ins = (zone, card) => ({ op: 'zone_insert', playerId: OP, zone, cards: [card] });
+  const names = ['Cloud Drake', 'Show of Strength', 'Dune Drake', 'Platewyrm Egg'];
+  const real = names.map((n, i) => shown('id' + i, n, 'OGN-' + i));
+  t.commit(commit('set_hand_reveal', [revealEntry(OP)], real.map((c) => ins('hand', c))));
+  t.commit(commit('set_hand_reveal', [{ ...E(OP, 'Bob hid their hand: ' + names.join(', ') + '.', 6), actionType: 'set_hand_reveal', actionKind: 'inspect' }],
+    [{ op: 'zone_remove', playerId: OP, zone: 'hand', cardIds: ['id0', 'id1', 'id2', 'id3'] }, ...[0, 1, 2, 3].map((i) => ins('hand', { id: 'hand:' + i, isPlaceholder: true }))]));
+  const left = () => t.knownHand().cards.map((c) => c[1]);
+  // discarded: out of hand:3 (a position that is not where the card was revealed), the real card lands in the trash
+  t.commit(commit('move_cards_to_trash_batch', [E(OP, 'Bob moved Show of Strength from hand to trash.', 7)],
+    [{ op: 'zone_remove', playerId: OP, zone: 'hand', cardIds: ['hand:3'] }, ins('trash', { id: 'id1', name: 'Show of Strength', isPlaceholder: false })]));
+  assert.deepEqual(left(), ['Cloud Drake', 'Dune Drake', 'Platewyrm Egg']);
+  // recycled: only a hidden placeholder reaches the deck, so which card it was is unknown and nothing is removed
+  t.commit(commit('send_to_deck', [E(OP, 'Bob moved a card into deck (bottom).', 7)],
+    [{ op: 'zone_insert', playerId: OP, zone: 'deck', cards: [{ id: 'deck:32', isPlaceholder: true }] }, { op: 'zone_remove', playerId: OP, zone: 'hand', cardIds: ['hand:2'] }]));
+  assert.deepEqual(left(), ['Cloud Drake', 'Dune Drake', 'Platewyrm Egg']);
+  // played: the real card lands on the base; the log's "played" line must not remove a second copy
+  t.commit(commit('move_card', [E(OP, 'Bob played Dune Drake from hand to base.', 7)],
+    [{ op: 'zone_remove', playerId: OP, zone: 'hand', cardIds: ['hand:1'] }, ins('base', { id: 'id2', name: 'Dune Drake', isPlaceholder: false })]));
+  assert.deepEqual(left(), ['Cloud Drake', 'Platewyrm Egg']);
+  assert.deepEqual(t.knownHand().played, ['Show of Strength', 'Dune Drake']);
+  assert.equal(t.knownHand().faceDown, true);
+});
+
 test('hide: the card swaps a hide commit carries are not cards leaving his hand', () => {
   // Live capture: the hide committed removals of the very cards the reveal had shown (the site swaps them for hidden ones).
   // Counting those as cards leaving his hand emptied the overlay the moment he hid it.
