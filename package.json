@@ -9,6 +9,7 @@
                     "dev":  "node dev/serve.js 8765",
                     "pack":  "node dev/pack.js",
                     "icons":  "node dev/make-icons.js",
+                    "test-build":  "node dev/test-build.js",
                     "store:auth":  "node dev/store-auth.js",
                     "store:publish":  "node dev/store-publish.js"
                 },

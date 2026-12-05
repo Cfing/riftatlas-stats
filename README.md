@@ -58,6 +58,7 @@ play order, because the site's history does not say who went first and replays e
 
 ```
 npm run pack    # dist/riftatlas-stats-<version>.zip, runtime files only (Chrome Web Store upload)
+npm run test-build   # dist/test-build: an unpacked "(test)" copy of the working tree to try before shipping
 ```
 
 Privacy: [PRIVACY.md](PRIVACY.md). Security: [SECURITY.md](SECURITY.md). Releasing: [docs/release.md](docs/release.md). Licence: MIT.
