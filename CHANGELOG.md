@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1
 - Overlay: known cards that cannot honestly sit on his hand are behind a small "Known, not shown" button under his floating energy / power panel. Click it to open a list (click again, or press Escape, to close it); the list is plain text in the page's own look (its fonts, colours and scale, no pixel sizes), scrollable, and shows the card when you hover a name. It may cover the board since you opened it. Cards go there when his hand is smaller than what you know of (a card he recycled is not identified by the game), or when so many cards left anonymously and new ones came in that the known cards are probably gone: the extension tracks the chance that each known card is still there and stops placing them on his hand at one half or below. Press the cross on an entry to remove it.
 - Fix: the opponent hand overlay disappeared the moment he hid his hand. The hide commit swaps his shown cards for hidden ones, and those removals were counted as cards leaving his hand (a regression from 0.4.1). Reveal and hide commits no longer remove cards; plays, discards and sabotage still do.
 - A known card that leaves his hand after he hid it (played, discarded, lost to sabotage) is removed from the overlay automatically: the game announces it at the card's destination with its real id. A card he recycles into his deck is not identified by the game, so it stays until you remove it with the button.

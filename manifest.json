@@ -1,7 +1,7 @@
 {
     "manifest_version":  3,
     "name":  "RiftAtlas Stats+",
-    "version":  "1.1.0",
+    "version":  "1.1.1",
     "description":  "Match win rates by deck, card and opponent for RiftAtlas, plus tracking of the cards your opponent shows.",
     "icons":  {
                   "16":  "icons/icon-16.png",
