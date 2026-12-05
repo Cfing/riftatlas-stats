@@ -77,7 +77,7 @@
     '[data-ra-dismiss]{opacity:0;pointer-events:none;transition:opacity .12s ease-out}',
     '.handFanSlot:hover [data-ra-dismiss],[data-ra-dismiss]:focus-visible{opacity:1;pointer-events:auto}',
     '[data-ra-list]{position:fixed;z-index:2147483000;box-sizing:border-box;display:flex;flex-direction:column;transform:translateX(-100%);',
-    ' width:calc(var(--card-width,6.15rem) * 1.9);padding:.5em .55em;color:var(--color-text-main,#f2f5f7);font-family:var(--font-ui,"Segoe UI",sans-serif);',
+    ' width:calc(var(--card-width,6.15rem) * 1.75);padding:.5em .55em;color:var(--color-text-main,#f2f5f7);font-family:var(--font-ui,"Segoe UI",sans-serif);',
     ' background:color-mix(in srgb,var(--color-bg-accent,#182334) 94%,transparent);border:1px solid var(--color-border,#8496b86b);',
     ' border-radius:var(--card-radius-main,.3rem);box-shadow:0 .5rem 1.4rem rgba(0,0,0,.45);backdrop-filter:blur(.3rem)}',
     '[data-ra-list] .ra-head{display:flex;justify-content:space-between;gap:.5em;font-size:var(--board-floating-label-size,.68rem);font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--color-text-dim,#8ea7ba)}',
@@ -181,17 +181,44 @@
       return section;
     }
 
+    /** The box around the text actually drawn inside an element (its boxes may be wider than their text). */
+    function textBox(el) {
+      let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+      const w = doc.createTreeWalker(el, 4 /* SHOW_TEXT */);
+      for (let n = w.nextNode(); n; n = w.nextNode()) {
+        if (!n.nodeValue.trim()) continue;
+        const rg = doc.createRange();
+        rg.selectNodeContents(n);
+        for (const b of rg.getClientRects()) {
+          if (b.width <= 0) continue;
+          left = Math.min(left, b.left); right = Math.max(right, b.right); top = Math.min(top, b.top); bottom = Math.max(bottom, b.bottom);
+        }
+      }
+      return right > left ? { left, right, top, bottom, width: right - left } : null;
+    }
+
     /**
-     * The list is not inside the site's rotated board, so it is placed from the anchor's on-screen box: under it, its right edge on
-     * the anchor's (the list is shifted left by its own width, see the style), growing into the empty board area; the deck pile
-     * sits to the right of the panel. Its height is capped by the site's card height and by what is left of the window below it,
-     * and it scrolls inside that.
+     * The list is not inside the site's rotated board, so it is placed from the anchor's on-screen box (the list must already be in
+     * the page: its own size is measured). It hangs under the anchor's text with its right edge on the text's, growing to the left.
+     * It must never cover the game: its height is cut off where the nearest card or image below it starts, with room for a few rows
+     * at least, and the list scrolls inside that. Also capped by the site's card height and by the window.
      */
     function place(list, anchor) {
-      const r = anchor.getBoundingClientRect();
+      const r = textBox(anchor) || anchor.getBoundingClientRect(); // the visible text, not the (wider) box: the deck pile sits right next to the panel
+      const rem = parseFloat(win.getComputedStyle(doc.documentElement).fontSize) || 16;
+      const top = r.bottom + rem * 0.3;
+      const width = list.offsetWidth;
+      let block = Infinity; // the first thing under the list that must stay visible
+      for (const img of doc.querySelectorAll('img')) {
+        if (img.closest('[' + MARK + ']')) continue;
+        const b = img.getBoundingClientRect();
+        if (b.width < rem || b.height < rem || b.top < top || b.left >= r.right || b.right <= r.right - width) continue;
+        if (b.top < block) block = b.top;
+      }
+      const free = Math.max(block - top - rem * 0.4, rem * 5); // at least the heading and a couple of rows
       list.style.left = r.right + 'px';
-      list.style.top = 'calc(' + r.bottom + 'px + .3rem)';
-      list.style.maxHeight = 'min(calc(var(--card-height, 8.57rem) * 1.5), calc(100vh - ' + r.bottom + 'px - 1rem))';
+      list.style.top = top + 'px';
+      list.style.maxHeight = 'min(calc(var(--card-height, 8.57rem) * 1.5), ' + free + 'px, calc(100vh - ' + top + 'px - 1rem))';
     }
 
     /** Keep the list on its anchor when the layout changes without the DOM changing (resize). Only while a list exists. */
@@ -262,9 +289,10 @@
       list.appendChild(head);
       const sub = doc.createElement('div');
       sub.className = 'ra-sub';
-      sub.textContent = view.reason === 'unlikely'
-        ? 'Probably no longer in his hand: cards left without being shown and new ones came in'
-        : view.inHand + ' in his hand, ' + (view.inHand + extra.length) + ' known';
+      sub.textContent = view.reason === 'unlikely' ? 'Probably no longer in his hand' : view.inHand + ' in his hand';
+      sub.title = view.reason === 'unlikely'
+        ? 'Cards left his hand without being shown and new ones came in, so these known cards are more likely gone than not.'
+        : 'He holds fewer cards than were known, so at least ' + extra.length + ' of the known cards have left his hand.';
       list.appendChild(sub);
       const items = doc.createElement('div');
       items.className = 'ra-items';
@@ -293,8 +321,8 @@
         items.appendChild(row);
       }
       list.appendChild(items);
-      place(list, anchor);
       (doc.body || doc.documentElement).appendChild(list);
+      place(list, anchor);
       items.scrollTop = scroll;
       follow(anchor);
     }
