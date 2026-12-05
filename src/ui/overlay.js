@@ -6,8 +6,13 @@
  * site's own hand slot, so it follows the fan, tilt and animation). It is shown only while the hand is face-down: once
  * they reveal it again the site shows the real cards itself and the overlay is removed.
  *
+ * When he holds fewer face-down cards than we know of (a card recycled into his deck is not identified by the game), the
+ * known cards that do not fit on a slot are listed under his floating energy / power panel, to be removed with a button
+ * once the user knows what left.
+ *
  * Event driven: the known hand arrives from the page hook (set), the board is watched with a MutationObserver that
  * exists only while there is something to show, and every change is coalesced into one sync per batch of mutations.
+ * The list follows its anchor through a ResizeObserver and the window's resize event, also only while shown.
  * Nothing is polled, and nothing is drawn when the hand is not face-down.
  */
 (function (root) {
@@ -17,6 +22,8 @@
   const SLOT = '.handFanSlot';
   const MARK = 'data-ra-overlay';
   const CARD_ART = /\/riftbound\/cards\//; // a face-up card; hand backs are cosmetics
+  const FLOATING = /^\s*floating\s*$/i; // the label of the energy / power panel the list hangs under
+  const LIST_WIDTH = 200;
 
   /**
    * Which slot shows which known card. known = { cards: [[code, name]], faceDown }, slots = [{ faceDown }] left to right.
@@ -36,17 +43,16 @@
   }
 
   /**
-   * How to show the known hand over his hand. Normally each known card goes on a face-down slot (plan). But when he holds fewer
-   * face-down cards than we know of, at least (known - held) of the known cards have left without the game saying which (a card
-   * recycled into the deck is not identified), so no slot can honestly be given a card: all known cards are shown as one row of
-   * "might still be here" cards instead, to be thinned out with the dismiss button, and the slots return once the counts agree.
-   * Returns { mode: 'slots', plan } or { mode: 'row', cards: [{ code, name }], inHand }.
+   * The slots, plus the known cards that do not fit on them. He holds `down` face-down cards; if we know of more than that,
+   * at least (known - down) of the known cards have left without the game saying which, so those extra cards are returned
+   * as a list ("known, not shown"). Returns { plan, extra: [{ code, name }] }. With no face-down cards at all there is no
+   * hand to compare with and nothing is listed.
    */
   function arrange(known, slots) {
     const down = slots.filter((s) => s.faceDown).length;
     const cards = known && known.faceDown === true && Array.isArray(known.cards) ? known.cards : [];
-    if (down > 0 && cards.length > down) return { mode: 'row', cards: cards.map((c) => ({ code: c[0], name: c[1] })), inHand: down };
-    return { mode: 'slots', plan: plan(known, slots) };
+    const extra = down > 0 ? cards.slice(down).map((c) => ({ code: c[0], name: c[1] })) : [];
+    return { plan: plan(known, slots), extra };
   }
 
   /** The known hand without the cards the user dismissed (name -> how many copies), keeping the original order. */
@@ -59,12 +65,16 @@
   const STYLE_ID = 'ra-overlay-style';
   // The dismiss button is hidden until the pointer is over the card (the slot the overlay sits on), like the site's own card buttons.
   const STYLE = '[data-ra-dismiss]{opacity:0;pointer-events:none;transition:opacity .12s ease-out}' +
-    '.handFanSlot:hover [data-ra-dismiss],[data-ra-box]:hover [data-ra-dismiss],[data-ra-dismiss]:focus-visible{opacity:1;pointer-events:auto}';
+    '.handFanSlot:hover [data-ra-dismiss],[data-ra-dismiss]:focus-visible{opacity:1;pointer-events:auto}' +
+    '[data-ra-list] [data-ra-item] button{opacity:0;transition:opacity .12s ease-out}' +
+    '[data-ra-list] [data-ra-item]:hover button,[data-ra-list] [data-ra-item] button:focus-visible{opacity:1}';
   const X_ICON = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8"/></svg>';
 
   function create(doc, win, cardBase) {
     let state = null; // { roomCode, known, dismissed: Map(name -> copies) }
     let observer = null;
+    let sizeObserver = null;
+    let sized = null; // the element the list is positioned from, watched by sizeObserver
     let queued = false;
 
     const inGame = () => win.location.pathname.startsWith('/game');
@@ -80,22 +90,22 @@
       }
       return map;
     }
+    const artOf = (card, art) => art.get(card.name) || (card.code ? cardBase + card.code + '.webp' : null);
 
-    function build(card, art, counter, uncertain) {
+    function build(card, art, counter) {
       const el = doc.createElement('div');
       el.setAttribute(MARK, '');
       el.dataset.card = card.name + '|' + (card.code || '');
-      el.title = card.name + (uncertain ? ' (shown earlier, may have left his hand)' : ' (shown earlier)');
+      el.title = card.name + ' (shown earlier)';
       el.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;border-radius:inherit;z-index:5;background:#0b1626;' +
-        (uncertain ? 'box-shadow:0 0 10px rgba(0,0,0,.6);outline:2px dashed rgba(255,231,183,.9);outline-offset:-2px' // might no longer be in his hand
-          : 'box-shadow:inset 0 0 0 2px rgba(255,231,183,.9),0 0 14px rgba(255,231,183,.35)');
+        'box-shadow:inset 0 0 0 2px rgba(255,231,183,.9),0 0 14px rgba(255,231,183,.35)';
       const inner = doc.createElement('div');
       inner.style.cssText = 'position:absolute;inset:0;' + (counter ? `transform:rotate(${counter}deg)` : '');
       const name = doc.createElement('div'); // shown only if the art cannot be loaded
       name.textContent = card.name;
       name.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:6px;text-align:center;font:600 12px sans-serif;color:#ffe7b7';
       inner.appendChild(name);
-      const src = art.get(card.name) || (card.code ? cardBase + card.code + '.webp' : null);
+      const src = artOf(card, art);
       if (src) {
         const img = doc.createElement('img');
         img.alt = '';
@@ -128,41 +138,97 @@
 
     function clear() {
       for (const el of doc.querySelectorAll('[' + MARK + ']')) el.remove();
+      follow(null);
     }
 
-    /** The row of known cards used when his hand holds fewer cards than we know of (see arrange). One row, inside his hand section. */
-    function renderRow(section, view, slots, art, counter) {
-      const sample = (slots.find((s) => s.faceDown) || slots[0]).el;
-      const w = sample.offsetWidth || 96, h = sample.offsetHeight || 134;
-      const maxW = (section.offsetWidth || 800) * 0.92;
-      const n = view.cards.length;
-      const step = n > 1 ? Math.min(w + 6, (maxW - w) / (n - 1)) : 0;
-      const key = view.cards.map((c) => c.name + '|' + (c.code || '')).join(';') + '#' + view.inHand + '#' + w + 'x' + h;
-      const have = section.querySelector(':scope > [data-ra-row]');
-      if (have && have.dataset.key === key) return;
+    /** The element the list hangs under: his floating energy / power panel, found by its label; else his hand section. */
+    function anchorOf(section) {
+      const layer = section.closest('[data-player-layer]');
+      if (layer) {
+        const w = doc.createTreeWalker(layer, 4 /* SHOW_TEXT */);
+        for (let n = w.nextNode(); n; n = w.nextNode()) {
+          if (FLOATING.test(n.nodeValue) && n.parentElement) return n.parentElement.parentElement || n.parentElement;
+        }
+      }
+      return section;
+    }
+
+    /**
+     * The list is not inside the site's rotated board, so it is placed from the anchor's on-screen box: under it, with its right
+     * edge on the anchor's, growing to the left where the board is empty (the deck pile sits to the right of the panel).
+     */
+    function place(list, anchor) {
+      const r = anchor.getBoundingClientRect();
+      list.style.width = LIST_WIDTH + 'px';
+      list.style.left = Math.max(0, r.right - LIST_WIDTH) + 'px';
+      list.style.top = r.bottom + 4 + 'px';
+    }
+
+    /** Keep the list on its anchor when the layout changes without the DOM changing (resize). Only while a list exists. */
+    function follow(anchor) {
+      if (anchor === sized) return;
+      if (sizeObserver) { sizeObserver.disconnect(); sizeObserver = null; }
+      win.removeEventListener('resize', onResize);
+      sized = anchor;
+      if (!anchor) return;
+      if (win.ResizeObserver) { sizeObserver = new win.ResizeObserver(onResize); sizeObserver.observe(anchor); }
+      win.addEventListener('resize', onResize);
+    }
+    function onResize() {
+      const list = doc.querySelector('[data-ra-list]');
+      if (list && sized) place(list, sized);
+    }
+
+    /** The known cards that do not fit on his hand. */
+    function renderList(section, extra, art) {
+      const have = doc.querySelector('[data-ra-list]');
+      if (!extra.length) { if (have) have.remove(); follow(null); return; }
+      const anchor = anchorOf(section);
+      const key = extra.map((c) => c.name + '|' + (c.code || '')).join(';');
+      if (have && have.dataset.key === key) { place(have, anchor); follow(anchor); return; }
       if (have) have.remove();
-      if (win.getComputedStyle(section).position === 'static') section.style.position = 'relative';
-      const row = doc.createElement('div');
-      row.setAttribute(MARK, '');
-      row.setAttribute('data-ra-row', '');
-      row.dataset.key = key;
-      row.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;pointer-events:none;z-index:6;' +
-        (counter ? `transform:rotate(${counter}deg)` : '');
-      const cards = doc.createElement('div');
-      cards.style.cssText = 'display:flex;justify-content:center;pointer-events:none';
-      view.cards.forEach((c, i) => {
-        const box = doc.createElement('div');
-        box.setAttribute('data-ra-box', '');
-        box.style.cssText = `position:relative;flex:none;width:${w}px;height:${h}px;pointer-events:auto;margin-left:${i ? step - w : 0}px`;
-        box.appendChild(build(c, art, 0, true)); // the row is already turned upright
-        cards.appendChild(box);
-      });
-      const note = doc.createElement('div');
-      note.textContent = `${view.inHand} in hand, ${n} known: at least ${n - view.inHand} of these left`;
-      note.style.cssText = 'font:600 11px sans-serif;color:#ffe7b7;background:rgba(7,16,28,.85);padding:2px 8px;border-radius:2px;white-space:nowrap';
-      row.appendChild(cards);
-      row.appendChild(note);
-      section.appendChild(row);
+      const list = doc.createElement('div');
+      list.setAttribute(MARK, '');
+      list.setAttribute('data-ra-list', '');
+      list.dataset.key = key;
+      list.style.cssText = 'position:fixed;z-index:2147483000;box-sizing:border-box;padding:6px;background:rgba(7,16,28,.92);border:1px solid rgba(255,231,183,.55);border-radius:2px;' +
+        'box-shadow:0 6px 18px rgba(0,0,0,.5);font:12px sans-serif;color:#f2f5f7';
+      const head = doc.createElement('div');
+      head.textContent = 'Known, not shown (' + extra.length + ')';
+      head.title = 'He holds fewer cards than were known. At least this many of the known cards have left his hand; one of the cards drawn on his hand may be one of these.';
+      head.style.cssText = 'font:700 10.5px sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#ffe7b7;margin-bottom:4px';
+      list.appendChild(head);
+      for (const c of extra) {
+        const row = doc.createElement('div');
+        row.setAttribute('data-ra-item', '');
+        row.title = c.name;
+        row.style.cssText = 'display:flex;align-items:center;gap:6px;padding:2px 0;min-width:0';
+        const src = artOf(c, art);
+        if (src) {
+          const img = doc.createElement('img');
+          img.alt = '';
+          img.style.cssText = 'width:20px;height:28px;object-fit:cover;border-radius:1px;flex:none';
+          img.addEventListener('error', () => img.remove());
+          img.src = src;
+          row.appendChild(img);
+        }
+        const name = doc.createElement('span');
+        name.textContent = c.name;
+        name.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+        row.appendChild(name);
+        const btn = doc.createElement('button');
+        btn.type = 'button';
+        btn.setAttribute('aria-label', 'Not in his hand: ' + c.name);
+        btn.title = 'Not in his hand';
+        btn.style.cssText = 'flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;background:none;border:0;color:#c9d6e4;cursor:pointer';
+        btn.innerHTML = X_ICON;
+        btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); dismiss(c.name); });
+        row.appendChild(btn);
+        list.appendChild(row);
+      }
+      place(list, anchor);
+      (doc.body || doc.documentElement).appendChild(list);
+      follow(anchor);
     }
 
     function sync() {
@@ -180,18 +246,12 @@
         (doc.head || doc.documentElement).appendChild(st);
       }
       const view = arrange(without(state.known, state.dismissed), slots);
+      const wanted = view.plan;
       const layer = section.closest('[data-player-layer]');
       const rot = layer ? win.getComputedStyle(layer).rotate : 'none';
       const counter = /deg$/.test(rot) ? -parseFloat(rot) : 0; // the opponent's side is drawn turned around; cards must read upright
       let art = null;
-      const rowNow = section.querySelector(':scope > [data-ra-row]');
-      if (view.mode === 'row') {
-        for (const s of slots) { const have = (s.el.firstElementChild || s.el).querySelector(':scope > [' + MARK + ']'); if (have) have.remove(); }
-        renderRow(section, view, slots, artMap(), counter);
-        return;
-      }
-      if (rowNow) rowNow.remove();
-      const wanted = view.plan;
+      const artNow = () => art || (art = artMap());
       slots.forEach((s, i) => {
         const host = s.el.firstElementChild || s.el;
         const have = host.querySelector(':scope > [' + MARK + ']');
@@ -201,8 +261,9 @@
         if (have && have.dataset.card === id) return;
         if (have) have.remove();
         if (win.getComputedStyle(host).position === 'static') host.style.position = 'relative';
-        host.appendChild(build(card, art || (art = artMap()), counter));
+        host.appendChild(build(card, artNow(), counter));
       });
+      renderList(section, view.extra, view.extra.length ? artNow() : null);
     }
 
     function schedule() {

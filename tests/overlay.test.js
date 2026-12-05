@@ -38,23 +38,25 @@ test('dismissed cards are taken off the known hand, one copy per dismissal, orde
   assert.equal(without(k, new Map([['A', 1]])).faceDown, true, 'the rest of the record is kept');
 });
 
-test('fewer face-down cards than known ones: one row of every known card, not slots that might be wrong', () => {
-  const k = known([['A-1', 'A'], ['B-1', 'B'], ['C-1', 'C']]);
+test('fewer face-down cards than known ones: the ones that do not fit are listed, none are dropped', () => {
+  const k = known([['A-1', 'A'], ['B-1', 'B'], ['C-1', 'C'], ['D-1', 'D']]);
   const v = arrange(k, down(2));
-  assert.equal(v.mode, 'row');
-  assert.deepEqual(v.cards.map((c) => c.name), ['A', 'B', 'C'], 'all of them, none dropped');
-  assert.equal(v.inHand, 2);
-  // the counts agree again (one was dismissed): back to one card per slot
-  const back = arrange(without(k, new Map([['B', 1]])), down(2));
-  assert.equal(back.mode, 'slots');
-  assert.deepEqual(names(back.plan), ['A', 'C']);
-  // equal counts, extra unknown draws, a hand that is face-up, no hand at all: slots (or nothing), never a row
-  assert.equal(arrange(known([['A-1', 'A'], ['B-1', 'B']]), down(2)).mode, 'slots');
-  assert.equal(arrange(known([['A-1', 'A']]), down(4)).mode, 'slots');
-  assert.equal(arrange(known([['A-1', 'A'], ['B-1', 'B']], false), down(1)).mode, 'slots', 'revealed: the site shows the cards');
-  assert.equal(arrange(k, []).mode, 'slots');
-  // face-up slots do not count as held-face-down cards
-  assert.equal(arrange(k, [{ faceDown: false }, { faceDown: true }, { faceDown: true }, { faceDown: true }]).mode, 'slots');
+  assert.deepEqual(names(v.plan), ['A', 'B'], 'the slots are filled as before');
+  assert.deepEqual(v.extra.map((c) => c.name), ['C', 'D'], 'the rest are known but not shown');
+  assert.deepEqual(v.extra[0], { code: 'C-1', name: 'C' });
+  // the user removes one he knows is gone: the next known card takes its place on the slots
+  const after = arrange(without(k, new Map([['A', 1]])), down(2));
+  assert.deepEqual(names(after.plan), ['B', 'C']);
+  assert.deepEqual(after.extra.map((c) => c.name), ['D']);
+  // counts agree again: no list
+  assert.deepEqual(arrange(without(k, new Map([['A', 1], ['B', 1]])), down(2)).extra, []);
+  // equal counts, extra unknown draws, a face-up hand, no hand at all: nothing listed
+  assert.deepEqual(arrange(known([['A-1', 'A'], ['B-1', 'B']]), down(2)).extra, []);
+  assert.deepEqual(arrange(known([['A-1', 'A']]), down(4)).extra, []);
+  assert.deepEqual(arrange(known([['A-1', 'A'], ['B-1', 'B']], false), down(1)).extra, [], 'revealed: the site shows the cards');
+  assert.deepEqual(arrange(k, []).extra, [], 'no face-down cards: nothing to compare with');
+  // face-up slots do not count as held face-down cards
+  assert.deepEqual(arrange(k, [{ faceDown: false }, { faceDown: true }, { faceDown: true }, { faceDown: true }]).extra.map((c) => c.name), ['D']);
 });
 
 console.log(`\n${passed} overlay tests passed`);

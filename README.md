@@ -20,7 +20,7 @@ matchups, and the cards that help or hurt when drawn.
   and every one of those against a specific opponent legend. Choosing an opponent also puts the cards that help or hurt against it on the Overview.
 - **Matchups**: your decks x their legends heatmap by match (click a cell to open that matchup), plus the cards your opponents play.
 - **Opponent's hand** (on the board, during a game): if your opponent shows their hand and then hides it, the cards they held are
-  drawn face-up on their hand until they play them or show the hand again. Cards he plays, discards or loses (sabotage) are taken off automatically. A card he recycles into his deck is not
+  drawn face-up on their hand until they play them or show the hand again. If his hand is smaller than what you know of, the known cards that do not fit are listed under his energy / power panel. Cards he plays, discards or loses (sabotage) are taken off automatically. A card he recycles into his deck is not
   identified by the game, so hover it and press the round button to take it off.
 - **Unfinished matches** (opponent left): tied or ahead counts as a win, behind as a loss; marked `~`.
 - Rewinds are filtered out of card plays and draws.
