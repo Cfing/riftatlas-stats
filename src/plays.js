@@ -101,11 +101,14 @@
           }
         }
       }
+      let handSize = 0;
+      for (const o of ops) if (o.op === 'zone_insert' && o.zone === 'hand' && o.playerId && o.playerId !== myPlayerId) handSize += (o.cards || []).length;
       return marks.map((e) => {
         const text = String(e.text || '');
         const hide = RE_HIDES.test(text.split(':')[0]);
         return {
           kind: hide ? 'hide' : 'reveal',
+          handSize, // a hide re-inserts every card of his hand as a hidden placeholder: this is how many he holds, drawn cards included
           turn: e.turnNumber == null ? null : e.turnNumber,
           cards: cards.length ? cards : null,
           // what the site says he held when he hid it (cards may have left his hand since the reveal)
@@ -135,6 +138,25 @@
     }
 
     /**
+     * The size of the flows through his hand in one commit: cards removed from it, cards put into it, and the real cards (id and name,
+     * not placeholders) that appeared in another zone, which is how a card leaving a hidden hand shows its identity.
+     */
+    function oppHandFlow(ops) {
+      let out = 0, inn = 0;
+      const realOut = [];
+      for (const o of ops) {
+        if (!o.playerId && !(o.from && o.from.playerId)) continue;
+        if (o.op === 'zone_remove' && o.zone === 'hand' && o.playerId !== myPlayerId) out += (o.cardIds || []).length;
+        else if (o.op === 'zone_move' && o.from && o.from.zone === 'hand' && o.from.playerId && o.from.playerId !== myPlayerId) out += 1;
+        else if (o.op === 'zone_insert' && o.playerId && o.playerId !== myPlayerId) {
+          if (o.zone === 'hand') inn += (o.cards || []).length;
+          else for (const c of o.cards || []) if (c && c.id && c.name && !c.isPlaceholder) realOut.push(c.id);
+        }
+      }
+      return { out, inn, realOut };
+    }
+
+    /**
      * The hide line lists what he held at that moment, which is the truth when a card left his hand after the reveal
      * (discarded, sabotaged, ...). Card names contain commas, so the list is read only along names we already know from
      * the reveal (longest name first); pieces that match none of them are ignored rather than guessed. Returns the
@@ -157,6 +179,24 @@
     }
 
     /**
+     * How likely each known card is to still be in his hand after he hid it. What leaves a hidden hand is not always identified (a
+     * card recycled into the deck stays anonymous) and he keeps drawing cards we never saw. Nothing says which card an anonymous
+     * removal took, so each one is taken to hit any card of the hand with equal chance: with n cards in his hand it spares every
+     * known card with probability (1 - 1/n). Known cards share one probability because they are interchangeable here; identified
+     * removals leave it unchanged, and draws only grow the hand. known.presence is that probability (1 = certainly still there).
+     * known.handSize is the size of his hand as these commits describe it.
+     */
+    function trackPresence(known, flow, removedKnown, leftIds) {
+      if (!flow || known.handSize == null) return;
+      let n = known.handSize;
+      const unknownOut = Math.max(0, flow.out - removedKnown);
+      const identified = Math.min(unknownOut, flow.realOut.filter((id) => !leftIds.includes(id)).length);
+      n -= removedKnown + identified;
+      for (let k = 0; k < unknownOut - identified && n > 0; k++) { known.presence *= 1 - 1 / n; n--; }
+      known.handSize = Math.max(0, n) + flow.inn;
+    }
+
+    /**
      * What the opponent is known to hold: the latest reveal minus the cards they were seen playing from hand since.
      * faceDown is true once they hid the hand again (until they reveal it anew).
      */
@@ -165,22 +205,29 @@
       for (const s of live) {
         for (const r of s.reveals) {
           if (r.kind === 'hide') {
-            if (known) { known.faceDown = true; if (known.cards && r.list) known.cards = heldAtHide(known.cards, r.list); }
+            if (known) {
+              known.faceDown = true;
+              if (known.cards && r.list) known.cards = heldAtHide(known.cards, r.list);
+              known.handSize = r.handSize > 0 ? r.handSize : (known.cards ? known.cards.length : 0);
+              known.presence = 1;
+            }
             continue;
           }
-          known = { turn: r.turn, cards: r.cards ? r.cards.map((c) => c.slice()) : null, played: [], hiddenPlays: 0, faceDown: false };
+          known = { turn: r.turn, cards: r.cards ? r.cards.map((c) => c.slice()) : null, played: [], hiddenPlays: 0, faceDown: false, handSize: null, presence: 1 };
         }
         if (!known || !known.cards) continue;
         // Cards seen leaving his hand by id are exact; the log's "played X" for the same card must not remove a second copy.
         // A reveal or hide rewrites his hand's cards (the site swaps the shown cards for hidden ones and back) without any card
         // leaving it, so the removals that commit carries are not plays. Seen live: hiding emptied the list this way.
         const gone = new Map();
+        let removedKnown = 0;
         for (const id of s.reveals.length ? [] : s.oppLeft) {
           const i = known.cards.findIndex((c) => c[2] === id);
           if (i < 0) continue;
           const name = known.cards.splice(i, 1)[0][1];
           known.played.push(name);
           gone.set(name, (gone.get(name) || 0) + 1);
+          removedKnown++;
         }
         for (const p of s.plays) {
           if (p.by !== 'opp') continue;
@@ -188,8 +235,9 @@
           if (p.how !== 'board' && p.how !== 'spell') continue; // tokens never come from the hand
           if (gone.get(p.card) > 0) { gone.set(p.card, gone.get(p.card) - 1); continue; } // already removed by its id
           const i = known.cards.findIndex((c) => c[1] === p.card);
-          if (i >= 0) known.played.push(known.cards.splice(i, 1)[0][1]);
+          if (i >= 0) { known.played.push(known.cards.splice(i, 1)[0][1]); removedKnown++; }
         }
+        if (known.faceDown && !s.reveals.length) trackPresence(known, s.flow, removedKnown, s.oppLeft);
       }
       return known;
     }
@@ -240,6 +288,7 @@
           plays: entries.map((e) => parseEntry(e, myPlayerId)).filter(Boolean),
           hand: handOps(ops),
           oppLeft: oppHandLeft(ops),
+          flow: oppHandFlow(ops),
           mull: mulliganInfo(ops),
           reveals: revealsIn(entries, ops),
         });

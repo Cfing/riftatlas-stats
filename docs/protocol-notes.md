@@ -61,6 +61,11 @@ RiftAtlas can change any of it. Nothing here comes from private documentation.
   into `deck` of a **placeholder** (`deck:32`), log "Moved a card into deck (bottom)." - the game does not say which card, so the extension
   does not guess; the user removes it with the overlay's button. The real ids at the destination are the ids the reveal showed, which is how
   `src/plays.js` removes a known card: a non-placeholder card inserted into a non-hand zone of his.
+- **How many cards he holds, and how likely a known card is still there.** A hide re-inserts one placeholder per card of his hand, drawn cards
+  included, so its `zone_insert` count is his hand size; later removals and insertions in his hand zone change it (assumed, not yet captured:
+  a draw is a `zone_insert` of a placeholder into his hand zone). Nothing says which card an anonymous removal took, so `src/plays.js` takes it to hit
+  each card of the hand with equal chance: every known card survives it with probability 1 - 1/n, identified removals change nothing, draws only
+  grow n. The overlay lists the known cards instead of placing them once that probability is one half or below.
 - **Cards leaving a hand** (captured in a practice room, Nov 2026): a discard is the action `move_cards_to_trash_batch` with the op
   `zone_move { cardId, from: { playerId, zone: "hand" }, to: { playerId, zone: "trash", index } }` and the log text
   `"<Name> moved <Card> from hand to trash."`. `src/plays.js` removes a known card from the opponent's hand when a `zone_move` (or `zone_remove`)

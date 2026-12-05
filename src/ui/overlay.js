@@ -6,9 +6,11 @@
  * site's own hand slot, so it follows the fan, tilt and animation). It is shown only while the hand is face-down: once
  * they reveal it again the site shows the real cards itself and the overlay is removed.
  *
- * When he holds fewer face-down cards than we know of (a card recycled into his deck is not identified by the game), the
- * known cards that do not fit on a slot are listed under his floating energy / power panel, to be removed with a button
- * once the user knows what left.
+ * Known cards that cannot honestly be placed on a slot are listed under his floating energy / power panel instead: the ones that
+ * do not fit because he holds fewer cards than we know of (a card recycled into his deck is not identified by the game), or all
+ * of them when so many cards left anonymously that they are probably gone (known.presence). The list is plain text in the page's
+ * own style; hovering a name shows the card. Remove an entry with its button once you know what left.
+ * Every size is relative (the site's own scale variables, rem, vh/vw) so it follows the window; no pixel constants.
  *
  * Event driven: the known hand arrives from the page hook (set), the board is watched with a MutationObserver that
  * exists only while there is something to show, and every change is coalesced into one sync per batch of mutations.
@@ -23,7 +25,6 @@
   const MARK = 'data-ra-overlay';
   const CARD_ART = /\/riftbound\/cards\//; // a face-up card; hand backs are cosmetics
   const FLOATING = /^\s*floating\s*$/i; // the label of the energy / power panel the list hangs under
-  const LIST_WIDTH = 200;
 
   /**
    * Which slot shows which known card. known = { cards: [[code, name]], faceDown }, slots = [{ faceDown }] left to right.
@@ -43,16 +44,23 @@
   }
 
   /**
-   * The slots, plus the known cards that do not fit on them. He holds `down` face-down cards; if we know of more than that,
-   * at least (known - down) of the known cards have left without the game saying which, so those extra cards are returned
-   * as a list ("known, not shown"). Returns { plan, extra: [{ code, name }] }. With no face-down cards at all there is no
-   * hand to compare with and nothing is listed.
+   * The slots, plus the known cards that are not shown on them, as a list.
+   *  - He holds `down` face-down cards; if we know of more than that, at least (known - down) of the known cards have left
+   *    without the game saying which, so the cards beyond the slots are listed ('surplus').
+   *  - known.presence is the chance that each known card is still in his hand (anonymous removals lower it, see plays.js). At or
+   *    below one half they are more likely gone than not, so none of them may sit on a slot as if it were there: all are listed
+   *    ('unlikely'). Interchangeable cards cannot be ranked, so it is all or none.
+   * With no face-down cards at all there is no hand to compare with and nothing is listed.
+   * Returns { plan, extra: [{ code, name }], reason: 'surplus' | 'unlikely' | null, inHand }.
    */
   function arrange(known, slots) {
     const down = slots.filter((s) => s.faceDown).length;
     const cards = known && known.faceDown === true && Array.isArray(known.cards) ? known.cards : [];
-    const extra = down > 0 ? cards.slice(down).map((c) => ({ code: c[0], name: c[1] })) : [];
-    return { plan: plan(known, slots), extra };
+    const presence = known && typeof known.presence === 'number' ? known.presence : 1;
+    const all = cards.map((c) => ({ code: c[0], name: c[1] }));
+    if (down > 0 && cards.length && presence <= 0.5) return { plan: slots.map(() => null), extra: all, reason: 'unlikely', inHand: down };
+    const extra = down > 0 ? all.slice(down) : [];
+    return { plan: plan(known, slots), extra, reason: extra.length ? 'surplus' : null, inHand: down };
   }
 
   /** The known hand without the cards the user dismissed (name -> how many copies), keeping the original order. */
@@ -64,11 +72,31 @@
 
   const STYLE_ID = 'ra-overlay-style';
   // The dismiss button is hidden until the pointer is over the card (the slot the overlay sits on), like the site's own card buttons.
-  const STYLE = '[data-ra-dismiss]{opacity:0;pointer-events:none;transition:opacity .12s ease-out}' +
-    '.handFanSlot:hover [data-ra-dismiss],[data-ra-dismiss]:focus-visible{opacity:1;pointer-events:auto}' +
-    '[data-ra-list] [data-ra-item] button{opacity:0;transition:opacity .12s ease-out}' +
-    '[data-ra-list] [data-ra-item]:hover button,[data-ra-list] [data-ra-item] button:focus-visible{opacity:1}';
-  const X_ICON = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8"/></svg>';
+  // Everything uses the site's own tokens (--font-ui, --color-*, --card-width, --board-*-size) with relative fallbacks.
+  const STYLE = [
+    '[data-ra-dismiss]{opacity:0;pointer-events:none;transition:opacity .12s ease-out}',
+    '.handFanSlot:hover [data-ra-dismiss],[data-ra-dismiss]:focus-visible{opacity:1;pointer-events:auto}',
+    '[data-ra-list]{position:fixed;z-index:2147483000;box-sizing:border-box;display:flex;flex-direction:column;transform:translateX(-100%);',
+    ' width:calc(var(--card-width,6.15rem) * 1.9);padding:.5em .55em;color:var(--color-text-main,#f2f5f7);font-family:var(--font-ui,"Segoe UI",sans-serif);',
+    ' background:color-mix(in srgb,var(--color-bg-accent,#182334) 94%,transparent);border:1px solid var(--color-border,#8496b86b);',
+    ' border-radius:var(--card-radius-main,.3rem);box-shadow:0 .5rem 1.4rem rgba(0,0,0,.45);backdrop-filter:blur(.3rem)}',
+    '[data-ra-list] .ra-head{display:flex;justify-content:space-between;gap:.5em;font-size:var(--board-floating-label-size,.68rem);font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--color-text-dim,#8ea7ba)}',
+    '[data-ra-list] .ra-head b{color:var(--color-text-main,#f2f5f7);font-weight:600}',
+    '[data-ra-list] .ra-sub{margin-top:.15em;font-size:var(--board-micro-label-size,.6rem);color:var(--color-text-dim,#8ea7ba);line-height:1.3}',
+    '[data-ra-list] .ra-items{min-height:0;margin-top:.4em;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--color-border,#8496b86b) transparent}',
+    '[data-ra-item]{display:flex;align-items:center;gap:.4em;padding:.22em .3em;border-radius:calc(var(--card-radius-main,.3rem) * .7);font-size:var(--board-floating-value-size,.85rem);cursor:default}',
+    '[data-ra-item]:hover{background:color-mix(in srgb,var(--color-text-main,#f2f5f7) 9%,transparent)}',
+    '[data-ra-item] .ra-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--color-text-soft,#bfd5e3)}',
+    '[data-ra-item]:hover .ra-name{color:var(--color-text-main,#f2f5f7)}',
+    '[data-ra-item] .ra-n{flex:none;color:var(--color-text-dim,#8ea7ba)}',
+    '[data-ra-item] button{flex:none;display:inline-flex;align-items:center;justify-content:center;width:1.4em;height:1.4em;padding:0;border:0;background:none;color:var(--color-text-dim,#8ea7ba);cursor:pointer;opacity:0;transition:opacity .12s ease-out}',
+    '[data-ra-item]:hover button,[data-ra-item] button:focus-visible{opacity:1}',
+    '[data-ra-item] button:hover{color:var(--color-text-main,#f2f5f7)}',
+    '[data-ra-preview]{position:fixed;z-index:2147483001;pointer-events:none;overflow:hidden;width:calc(var(--card-width,6.15rem) * 2.3);aspect-ratio:744/1039;',
+    ' transform:translateX(-100%);border-radius:var(--card-radius-main,.3rem);box-shadow:0 .6rem 1.6rem rgba(0,0,0,.55);background:var(--color-bg-accent,#182334)}',
+    '[data-ra-preview] img{display:block;width:100%;height:100%;object-fit:cover}',
+  ].join('');
+  const X_ICON = '<svg width="60%" height="60%" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8"/></svg>';
 
   function create(doc, win, cardBase) {
     let state = null; // { roomCode, known, dismissed: Map(name -> copies) }
@@ -98,12 +126,12 @@
       el.dataset.card = card.name + '|' + (card.code || '');
       el.title = card.name + ' (shown earlier)';
       el.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;border-radius:inherit;z-index:5;background:#0b1626;' +
-        'box-shadow:inset 0 0 0 2px rgba(255,231,183,.9),0 0 14px rgba(255,231,183,.35)';
+        'box-shadow:inset 0 0 0 max(1px,.13rem) rgba(255,231,183,.9),0 0 .9rem rgba(255,231,183,.35)';
       const inner = doc.createElement('div');
       inner.style.cssText = 'position:absolute;inset:0;' + (counter ? `transform:rotate(${counter}deg)` : '');
       const name = doc.createElement('div'); // shown only if the art cannot be loaded
       name.textContent = card.name;
-      name.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:6px;text-align:center;font:600 12px sans-serif;color:#ffe7b7';
+      name.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:.4em;text-align:center;font:600 var(--card-title-size,.75rem) var(--font-ui,sans-serif);color:#ffe7b7';
       inner.appendChild(name);
       const src = artOf(card, art);
       if (src) {
@@ -122,7 +150,7 @@
       btn.setAttribute('data-ra-dismiss', '');
       btn.setAttribute('aria-label', 'Not in his hand: ' + card.name);
       btn.title = 'Not in his hand';
-      btn.style.cssText = 'position:absolute;top:6px;left:50%;width:1.9rem;height:1.9rem;margin-left:-0.95rem;display:inline-flex;align-items:center;justify-content:center;z-index:2;cursor:pointer;' +
+      btn.style.cssText = 'position:absolute;top:.4rem;left:50%;width:1.9rem;height:1.9rem;margin-left:-0.95rem;display:inline-flex;align-items:center;justify-content:center;z-index:2;cursor:pointer;' +
         (counter ? `transform:rotate(${counter}deg)` : '');
       btn.innerHTML = X_ICON;
       btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); dismiss(card.name); });
@@ -154,14 +182,16 @@
     }
 
     /**
-     * The list is not inside the site's rotated board, so it is placed from the anchor's on-screen box: under it, with its right
-     * edge on the anchor's, growing to the left where the board is empty (the deck pile sits to the right of the panel).
+     * The list is not inside the site's rotated board, so it is placed from the anchor's on-screen box: under it, its right edge on
+     * the anchor's (the list is shifted left by its own width, see the style), growing into the empty board area; the deck pile
+     * sits to the right of the panel. Its height is capped by the site's card height and by what is left of the window below it,
+     * and it scrolls inside that.
      */
     function place(list, anchor) {
       const r = anchor.getBoundingClientRect();
-      list.style.width = LIST_WIDTH + 'px';
-      list.style.left = Math.max(0, r.right - LIST_WIDTH) + 'px';
-      list.style.top = r.bottom + 4 + 'px';
+      list.style.left = r.right + 'px';
+      list.style.top = 'calc(' + r.bottom + 'px + .3rem)';
+      list.style.maxHeight = 'min(calc(var(--card-height, 8.57rem) * 1.5), calc(100vh - ' + r.bottom + 'px - 1rem))';
     }
 
     /** Keep the list on its anchor when the layout changes without the DOM changing (resize). Only while a list exists. */
@@ -179,55 +209,93 @@
       if (list && sized) place(list, sized);
     }
 
-    /** The known cards that do not fit on his hand. */
-    function renderList(section, extra, art) {
+    /** The card, shown to the left of the list beside the entry the pointer is on. */
+    function showPreview(item, list, src) {
+      hidePreview();
+      if (!src) return;
+      const pv = doc.createElement('div');
+      pv.setAttribute(MARK, '');
+      pv.setAttribute('data-ra-preview', '');
+      const img = doc.createElement('img');
+      img.alt = '';
+      img.addEventListener('error', () => pv.remove());
+      img.src = src;
+      pv.appendChild(img);
+      const lr = list.getBoundingClientRect();
+      const ir = item.getBoundingClientRect();
+      pv.style.left = 'calc(' + lr.left + 'px - .5rem)';
+      pv.style.top = ir.top + 'px';
+      (doc.body || doc.documentElement).appendChild(pv);
+      // keep it inside the window: slide up by however much sticks out at the bottom
+      const over = pv.getBoundingClientRect().bottom - (win.innerHeight - (parseFloat(win.getComputedStyle(doc.documentElement).fontSize) || 16) * 0.5);
+      if (over > 0) pv.style.top = Math.max(0, ir.top - over) + 'px';
+    }
+    function hidePreview() {
+      for (const el of doc.querySelectorAll('[data-ra-preview]')) el.remove();
+    }
+
+    /** The known cards that are not shown on his hand, as a scrollable list (copies of one card are one entry). */
+    function renderList(section, view, art) {
       const have = doc.querySelector('[data-ra-list]');
-      if (!extra.length) { if (have) have.remove(); follow(null); return; }
+      const extra = view.extra;
+      if (!extra.length) { if (have) have.remove(); hidePreview(); follow(null); return; }
       const anchor = anchorOf(section);
-      const key = extra.map((c) => c.name + '|' + (c.code || '')).join(';');
+      const key = view.reason + '#' + view.inHand + '#' + extra.map((c) => c.name + '|' + (c.code || '')).join(';');
       if (have && have.dataset.key === key) { place(have, anchor); follow(anchor); return; }
+      const scroll = have ? (have.querySelector('.ra-items') || {}).scrollTop || 0 : 0; // a removal keeps the place in the list
       if (have) have.remove();
+      hidePreview();
+      const groups = [];
+      for (const c of extra) {
+        const g = groups.find((x) => x.name === c.name);
+        if (g) g.count++; else groups.push({ ...c, count: 1 });
+      }
       const list = doc.createElement('div');
       list.setAttribute(MARK, '');
       list.setAttribute('data-ra-list', '');
       list.dataset.key = key;
-      list.style.cssText = 'position:fixed;z-index:2147483000;box-sizing:border-box;padding:6px;background:rgba(7,16,28,.92);border:1px solid rgba(255,231,183,.55);border-radius:2px;' +
-        'box-shadow:0 6px 18px rgba(0,0,0,.5);font:12px sans-serif;color:#f2f5f7';
       const head = doc.createElement('div');
-      head.textContent = 'Known, not shown (' + extra.length + ')';
-      head.title = 'He holds fewer cards than were known. At least this many of the known cards have left his hand; one of the cards drawn on his hand may be one of these.';
-      head.style.cssText = 'font:700 10.5px sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#ffe7b7;margin-bottom:4px';
+      head.className = 'ra-head';
+      head.innerHTML = '<span>Known, not shown</span><b></b>';
+      head.lastChild.textContent = String(extra.length);
+      head.title = 'Cards you were shown that cannot be placed on his hand. Hover a name to see the card; press the cross when you know it is not in his hand.';
       list.appendChild(head);
-      for (const c of extra) {
+      const sub = doc.createElement('div');
+      sub.className = 'ra-sub';
+      sub.textContent = view.reason === 'unlikely'
+        ? 'Probably no longer in his hand: cards left without being shown and new ones came in'
+        : view.inHand + ' in his hand, ' + (view.inHand + extra.length) + ' known';
+      list.appendChild(sub);
+      const items = doc.createElement('div');
+      items.className = 'ra-items';
+      for (const g of groups) {
         const row = doc.createElement('div');
         row.setAttribute('data-ra-item', '');
-        row.title = c.name;
-        row.style.cssText = 'display:flex;align-items:center;gap:6px;padding:2px 0;min-width:0';
-        const src = artOf(c, art);
-        if (src) {
-          const img = doc.createElement('img');
-          img.alt = '';
-          img.style.cssText = 'width:20px;height:28px;object-fit:cover;border-radius:1px;flex:none';
-          img.addEventListener('error', () => img.remove());
-          img.src = src;
-          row.appendChild(img);
-        }
         const name = doc.createElement('span');
-        name.textContent = c.name;
-        name.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+        name.className = 'ra-name';
+        name.textContent = g.name;
         row.appendChild(name);
+        if (g.count > 1) {
+          const n = doc.createElement('span');
+          n.className = 'ra-n';
+          n.textContent = '\u00d7' + g.count;
+          row.appendChild(n);
+        }
         const btn = doc.createElement('button');
         btn.type = 'button';
-        btn.setAttribute('aria-label', 'Not in his hand: ' + c.name);
+        btn.setAttribute('aria-label', 'Not in his hand: ' + g.name);
         btn.title = 'Not in his hand';
-        btn.style.cssText = 'flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;background:none;border:0;color:#c9d6e4;cursor:pointer';
         btn.innerHTML = X_ICON;
-        btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); dismiss(c.name); });
+        btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); hidePreview(); dismiss(g.name); });
         row.appendChild(btn);
-        list.appendChild(row);
+        row.addEventListener('mouseenter', () => showPreview(row, list, artOf(g, art)));
+        row.addEventListener('mouseleave', hidePreview);
+        items.appendChild(row);
       }
+      list.appendChild(items);
       place(list, anchor);
       (doc.body || doc.documentElement).appendChild(list);
+      items.scrollTop = scroll;
       follow(anchor);
     }
 
@@ -263,7 +331,7 @@
         if (win.getComputedStyle(host).position === 'static') host.style.position = 'relative';
         host.appendChild(build(card, artNow(), counter));
       });
-      renderList(section, view.extra, view.extra.length ? artNow() : null);
+      renderList(section, view, view.extra.length ? artNow() : null);
     }
 
     function schedule() {

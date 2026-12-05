@@ -59,4 +59,27 @@ test('fewer face-down cards than known ones: the ones that do not fit are listed
   assert.deepEqual(arrange(k, [{ faceDown: false }, { faceDown: true }, { faceDown: true }, { faceDown: true }]).extra.map((c) => c.name), ['D']);
 });
 
+test('known cards that are probably gone are all listed, none sits on a slot as if it were there', () => {
+  const cards = [['A-1', 'A'], ['B-1', 'B'], ['C-1', 'C']];
+  const withPresence = (presence) => ({ cards, faceDown: true, presence });
+  // the hand is the same size as the known list, but most of it left anonymously and new cards came in
+  const gone = arrange(withPresence(2 / 7), down(3));
+  assert.equal(gone.reason, 'unlikely');
+  assert.deepEqual(names(gone.plan), [null, null, null]);
+  assert.deepEqual(gone.extra.map((c) => c.name), ['A', 'B', 'C']);
+  // exactly one half is not "probably there" either
+  assert.equal(arrange(withPresence(0.5), down(3)).reason, 'unlikely');
+  // more likely than not still there: slots as usual
+  const there = arrange(withPresence(0.6), down(3));
+  assert.equal(there.reason, null);
+  assert.deepEqual(names(there.plan), ['A', 'B', 'C']);
+  // no presence recorded (older record) counts as certain
+  assert.equal(arrange(known(cards), down(3)).reason, null);
+  // surplus still applies on top, and says so
+  assert.equal(arrange(withPresence(0.9), down(2)).reason, 'surplus');
+  // no face-down hand to compare with: nothing is listed
+  assert.deepEqual(arrange(withPresence(0.1), []).extra, []);
+  assert.deepEqual(arrange(withPresence(0.1), [{ faceDown: false }]).extra, []);
+});
+
 console.log(`\n${passed} overlay tests passed`);
