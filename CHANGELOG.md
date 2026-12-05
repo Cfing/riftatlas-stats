@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Overlay: when his hand holds fewer face-down cards than you know of (a card he recycled into his deck is not identified by the game), the known cards are no longer squeezed onto the wrong slots. All known cards are shown as one row with dashed borders and a note ("N in hand, M known: at least K of these left"); remove the ones you know are gone with the button, and the cards return to his slots once the counts agree.
 - Fix: the opponent hand overlay disappeared the moment he hid his hand. The hide commit swaps his shown cards for hidden ones, and those removals were counted as cards leaving his hand (a regression from 0.4.1). Reveal and hide commits no longer remove cards; plays, discards and sabotage still do.
 - A known card that leaves his hand after he hid it (played, discarded, lost to sabotage) is removed from the overlay automatically: the game announces it at the card's destination with its real id. A card he recycles into his deck is not identified by the game, so it stays until you remove it with the button.
 
