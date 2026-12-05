@@ -416,6 +416,27 @@ test('hide: the known hand turns face-down, keeps its cards, and a new reveal re
   assert.equal(t.reveals().length, 2);
 });
 
+test('hide: the card swaps a hide commit carries are not cards leaving his hand', () => {
+  // Live capture: the hide committed removals of the very cards the reveal had shown (the site swaps them for hidden ones).
+  // Counting those as cards leaving his hand emptied the overlay the moment he hid it.
+  for (const swap of [
+    [{ op: 'zone_remove', playerId: OP, zone: 'hand', cardIds: ['a', 'b'] }],
+    [{ op: 'zone_move', cardId: 'a', from: { playerId: OP, zone: 'hand' }, to: { playerId: OP, zone: 'hand', index: 0 } }, { op: 'zone_move', cardId: 'b', from: { playerId: OP, zone: 'hand' }, to: { playerId: OP, zone: 'hand', index: 1 } }],
+  ]) {
+    seq = 0;
+    const t = createTracker(ME);
+    t.commit(revealCommit(OP, [shown('a', 'Pyke, Returned', 'OGN-1'), shown('b', 'Stupefy', 'OGN-2')]));
+    t.commit(commit('set_hand_reveal', [hideEntry(OP)], swap));
+    const k = t.knownHand();
+    assert.equal(k.faceDown, true);
+    assert.deepEqual(k.cards.map((c) => c[1]), ['Pyke, Returned', 'Stupefy'], 'still drawn after the hide');
+    assert.deepEqual(k.played, []);
+    // and a card that really leaves his hand afterwards is still removed by its id
+    t.commit(commit('move_cards_to_trash_batch', [E(OP, 'Bob moved Stupefy from hand to trash.', 7)], [{ op: 'zone_move', cardId: 'b', from: { playerId: OP, zone: 'hand' }, to: { playerId: OP, zone: 'trash', index: 0 } }]));
+    assert.deepEqual(t.knownHand().cards.map((c) => c[1]), ['Pyke, Returned']);
+  }
+});
+
 test('hide: a card that left his hand after the reveal (sabotage) is no longer drawn', () => {
   seq = 0;
   const t = createTracker(ME);

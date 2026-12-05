@@ -166,8 +166,10 @@
         }
         if (!known || !known.cards) continue;
         // Cards seen leaving his hand by id are exact; the log's "played X" for the same card must not remove a second copy.
+        // A reveal or hide rewrites his hand's cards (the site swaps the shown cards for hidden ones and back) without any card
+        // leaving it, so the removals that commit carries are not plays. Seen live: hiding emptied the list this way.
         const gone = new Map();
-        for (const id of s.oppLeft) {
+        for (const id of s.reveals.length ? [] : s.oppLeft) {
           const i = known.cards.findIndex((c) => c[2] === id);
           if (i < 0) continue;
           const name = known.cards.splice(i, 1)[0][1];
