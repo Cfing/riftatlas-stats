@@ -6,10 +6,11 @@
  * site's own hand slot, so it follows the fan, tilt and animation). It is shown only while the hand is face-down: once
  * they reveal it again the site shows the real cards itself and the overlay is removed.
  *
- * Known cards that cannot honestly be placed on a slot are listed under his floating energy / power panel instead: the ones that
- * do not fit because he holds fewer cards than we know of (a card recycled into his deck is not identified by the game), or all
- * of them when so many cards left anonymously that they are probably gone (known.presence). The list is plain text in the page's
- * own style; hovering a name shows the card. Remove an entry with its button once you know what left.
+ * Known cards that cannot honestly sit on a slot are behind a small "Known, not shown" button under his floating energy / power
+ * panel. Clicking it opens a list of them (clicking it again, or Escape, closes it), so the list may cover the board: the player
+ * asked for it. They go there when he holds fewer cards than we know of (a card recycled into his deck is not identified by the
+ * game), or all of them when so many cards left anonymously that they are probably gone (known.presence). The list is plain text
+ * in the page's own style; hovering a name shows the card. Remove an entry with its button once you know what left.
  * Every size is relative (the site's own scale variables, rem, vh/vw) so it follows the window; no pixel constants.
  *
  * Event driven: the known hand arrives from the page hook (set), the board is watched with a MutationObserver that
@@ -76,8 +77,15 @@
   const STYLE = [
     '[data-ra-dismiss]{opacity:0;pointer-events:none;transition:opacity .12s ease-out}',
     '.handFanSlot:hover [data-ra-dismiss],[data-ra-dismiss]:focus-visible{opacity:1;pointer-events:auto}',
+    '[data-ra-chip]{position:fixed;z-index:2147483000;transform:translateX(-100%);display:inline-flex;align-items:center;gap:.55em;padding:.28em .6em;cursor:pointer;',
+    ' font:600 var(--board-floating-label-size,.68rem) var(--font-ui,"Segoe UI",sans-serif);letter-spacing:.06em;text-transform:uppercase;color:var(--color-text-soft,#bfd5e3);',
+    ' background:color-mix(in srgb,var(--color-bg-accent,#182334) 92%,transparent);border:1px solid var(--color-border,#8496b86b);border-radius:var(--card-radius-main,.3rem)}',
+    '[data-ra-chip]:hover,[data-ra-chip][aria-expanded=true]{color:var(--color-text-main,#f2f5f7);border-color:var(--color-text-soft,#bfd5e3)}',
+    '[data-ra-chip] b{font-weight:600;color:var(--color-text-main,#f2f5f7)}',
+    '[data-ra-chip] svg{width:.7em;height:.7em;flex:none;transition:transform .12s ease-out}',
+    '[data-ra-chip][aria-expanded=true] svg{transform:rotate(180deg)}',
     '[data-ra-list]{position:fixed;z-index:2147483000;box-sizing:border-box;display:flex;flex-direction:column;transform:translateX(-100%);',
-    ' width:calc(var(--card-width,6.15rem) * 1.75);padding:.5em .55em;color:var(--color-text-main,#f2f5f7);font-family:var(--font-ui,"Segoe UI",sans-serif);',
+    ' width:calc(var(--card-width,6.15rem) * 2.4);padding:.5em .55em;color:var(--color-text-main,#f2f5f7);font-family:var(--font-ui,"Segoe UI",sans-serif);',
     ' background:color-mix(in srgb,var(--color-bg-accent,#182334) 94%,transparent);border:1px solid var(--color-border,#8496b86b);',
     ' border-radius:var(--card-radius-main,.3rem);box-shadow:0 .5rem 1.4rem rgba(0,0,0,.45);backdrop-filter:blur(.3rem)}',
     '[data-ra-list] .ra-head{display:flex;justify-content:space-between;gap:.5em;font-size:var(--board-floating-label-size,.68rem);font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--color-text-dim,#8ea7ba)}',
@@ -102,7 +110,8 @@
     let state = null; // { roomCode, known, dismissed: Map(name -> copies) }
     let observer = null;
     let sizeObserver = null;
-    let sized = null; // the element the list is positioned from, watched by sizeObserver
+    let sized = null; // the element the button and list are positioned from, watched by sizeObserver
+    let listOpen = false; // the list behind the button is open
     let queued = false;
 
     const inGame = () => win.location.pathname.startsWith('/game');
@@ -198,30 +207,25 @@
     }
 
     /**
-     * The list is not inside the site's rotated board, so it is placed from the anchor's on-screen box (the list must already be in
-     * the page: its own size is measured). It hangs under the anchor's text with its right edge on the text's, growing to the left.
-     * It must never cover the game: its height is cut off where the nearest card or image below it starts, with room for a few rows
-     * at least, and the list scrolls inside that. Also capped by the site's card height and by the window.
+     * Neither the button nor the list is inside the site's rotated board, so they are placed from on-screen boxes. The button hangs
+     * under the anchor's text with its right edge on the text's (the deck pile sits right next to the panel); the list opens under
+     * the button the same way, and may cover the board since the player opened it. Its height is capped by the site's card height
+     * and the window, and it scrolls inside that.
      */
-    function place(list, anchor) {
-      const r = textBox(anchor) || anchor.getBoundingClientRect(); // the visible text, not the (wider) box: the deck pile sits right next to the panel
+    function place(chip, list, anchor) {
+      const r = textBox(anchor) || anchor.getBoundingClientRect();
       const rem = parseFloat(win.getComputedStyle(doc.documentElement).fontSize) || 16;
-      const top = r.bottom + rem * 0.3;
-      const width = list.offsetWidth;
-      let block = Infinity; // the first thing under the list that must stay visible
-      for (const img of doc.querySelectorAll('img')) {
-        if (img.closest('[' + MARK + ']')) continue;
-        const b = img.getBoundingClientRect();
-        if (b.width < rem || b.height < rem || b.top < top || b.left >= r.right || b.right <= r.right - width) continue;
-        if (b.top < block) block = b.top;
-      }
-      const free = Math.max(block - top - rem * 0.4, rem * 5); // at least the heading and a couple of rows
+      chip.style.left = r.right + 'px';
+      chip.style.top = r.bottom + rem * 0.3 + 'px';
+      if (!list) return;
+      const c = chip.getBoundingClientRect();
+      const top = c.bottom + rem * 0.3;
       list.style.left = r.right + 'px';
       list.style.top = top + 'px';
-      list.style.maxHeight = 'min(calc(var(--card-height, 8.57rem) * 1.5), ' + free + 'px, calc(100vh - ' + top + 'px - 1rem))';
+      list.style.maxHeight = 'min(calc(var(--card-height, 8.57rem) * 2.6), calc(100vh - ' + top + 'px - 1rem))';
     }
 
-    /** Keep the list on its anchor when the layout changes without the DOM changing (resize). Only while a list exists. */
+    /** Keep them on their anchor when the layout changes without the DOM changing (resize). Only while they exist. */
     function follow(anchor) {
       if (anchor === sized) return;
       if (sizeObserver) { sizeObserver.disconnect(); sizeObserver = null; }
@@ -232,8 +236,17 @@
       win.addEventListener('resize', onResize);
     }
     function onResize() {
-      const list = doc.querySelector('[data-ra-list]');
-      if (list && sized) place(list, sized);
+      const chip = doc.querySelector('[data-ra-chip]');
+      if (chip && sized) place(chip, doc.querySelector('[data-ra-list]'), sized);
+    }
+
+    function setOpen(on) {
+      if (listOpen === on) return;
+      listOpen = on;
+      if (on) doc.addEventListener('keydown', onKey, true); else doc.removeEventListener('keydown', onKey, true);
+    }
+    function onKey(e) {
+      if (e.key === 'Escape' && listOpen) { setOpen(false); sync(); }
     }
 
     /** The card, shown to the left of the list beside the entry the pointer is on. */
@@ -261,23 +274,57 @@
       for (const el of doc.querySelectorAll('[data-ra-preview]')) el.remove();
     }
 
-    /** The known cards that are not shown on his hand, as a scrollable list (copies of one card are one entry). */
+    const CHEVRON = '<svg viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 1l4 4 4-4"/></svg>';
+
+    /** The "Known, not shown" button, and the list it opens (copies of one card are one entry). */
     function renderList(section, view, art) {
-      const have = doc.querySelector('[data-ra-list]');
       const extra = view.extra;
-      if (!extra.length) { if (have) have.remove(); hidePreview(); follow(null); return; }
+      let chip = doc.querySelector('[data-ra-chip]');
+      let list = doc.querySelector('[data-ra-list]');
+      if (!extra.length) {
+        if (chip) chip.remove();
+        if (list) list.remove();
+        hidePreview(); setOpen(false); follow(null);
+        return;
+      }
       const anchor = anchorOf(section);
+      if (!chip) {
+        chip = doc.createElement('button');
+        chip.type = 'button';
+        chip.setAttribute(MARK, '');
+        chip.setAttribute('data-ra-chip', '');
+        chip.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); setOpen(!listOpen); sync(); });
+        (doc.body || doc.documentElement).appendChild(chip);
+      }
+      chip.setAttribute('aria-expanded', listOpen ? 'true' : 'false');
+      chip.title = view.reason === 'unlikely'
+        ? 'Cards left his hand without being shown and new ones came in, so these known cards are more likely gone than not. Click to ' + (listOpen ? 'close' : 'open') + ' the list.'
+        : 'He holds fewer cards than were known, so at least ' + extra.length + ' of the known cards have left his hand. Click to ' + (listOpen ? 'close' : 'open') + ' the list.';
+      const label = 'Known, not shown';
+      if (chip.dataset.label !== label + extra.length) {
+        chip.dataset.label = label + extra.length;
+        chip.innerHTML = '<span></span><b></b>' + CHEVRON;
+        chip.firstChild.textContent = label;
+        chip.children[1].textContent = String(extra.length);
+      }
+      if (!listOpen) {
+        if (list) list.remove();
+        hidePreview();
+        place(chip, null, anchor);
+        follow(anchor);
+        return;
+      }
       const key = view.reason + '#' + view.inHand + '#' + extra.map((c) => c.name + '|' + (c.code || '')).join(';');
-      if (have && have.dataset.key === key) { place(have, anchor); follow(anchor); return; }
-      const scroll = have ? (have.querySelector('.ra-items') || {}).scrollTop || 0 : 0; // a removal keeps the place in the list
-      if (have) have.remove();
+      if (list && list.dataset.key === key) { place(chip, list, anchor); follow(anchor); return; }
+      const scroll = list ? (list.querySelector('.ra-items') || {}).scrollTop || 0 : 0; // a removal keeps the place in the list
+      if (list) list.remove();
       hidePreview();
       const groups = [];
       for (const c of extra) {
         const g = groups.find((x) => x.name === c.name);
         if (g) g.count++; else groups.push({ ...c, count: 1 });
       }
-      const list = doc.createElement('div');
+      list = doc.createElement('div');
       list.setAttribute(MARK, '');
       list.setAttribute('data-ra-list', '');
       list.dataset.key = key;
@@ -285,14 +332,12 @@
       head.className = 'ra-head';
       head.innerHTML = '<span>Known, not shown</span><b></b>';
       head.lastChild.textContent = String(extra.length);
-      head.title = 'Cards you were shown that cannot be placed on his hand. Hover a name to see the card; press the cross when you know it is not in his hand.';
       list.appendChild(head);
       const sub = doc.createElement('div');
       sub.className = 'ra-sub';
-      sub.textContent = view.reason === 'unlikely' ? 'Probably no longer in his hand' : view.inHand + ' in his hand';
-      sub.title = view.reason === 'unlikely'
-        ? 'Cards left his hand without being shown and new ones came in, so these known cards are more likely gone than not.'
-        : 'He holds fewer cards than were known, so at least ' + extra.length + ' of the known cards have left his hand.';
+      sub.textContent = view.reason === 'unlikely'
+        ? 'Probably no longer in his hand: cards left without being shown and new ones came in. Hover a name to see the card, press the cross when you know it is gone.'
+        : view.inHand + ' in his hand, ' + (view.inHand + extra.length) + ' known. Hover a name to see the card, press the cross when you know it is gone.';
       list.appendChild(sub);
       const items = doc.createElement('div');
       items.className = 'ra-items';
@@ -322,7 +367,7 @@
       }
       list.appendChild(items);
       (doc.body || doc.documentElement).appendChild(list);
-      place(list, anchor);
+      place(chip, list, anchor);
       items.scrollTop = scroll;
       follow(anchor);
     }
@@ -385,7 +430,7 @@
         watch(show);
         sync();
       },
-      reset() { state = null; watch(false); clear(); },
+      reset() { state = null; watch(false); clear(); setOpen(false); },
       /** The page changed route: remove the overlay outside a game. */
       sync() { if (!inGame()) this.reset(); else sync(); },
       plan,
