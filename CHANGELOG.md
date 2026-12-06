@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.2
 - Overlay: a known card that fits on his hand always stays on it. The 1.1.1 rule that moved every known card to the list once it was "probably gone" (many cards recycled, then new ones drawn) is removed; only the cards that do not fit on his hand go behind the "Known, not shown" button.
 
 ## 1.1.1
