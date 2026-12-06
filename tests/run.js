@@ -391,7 +391,6 @@ test('reveals: a rewind of the reveal (or of a play since) restores the earlier 
   assert.deepEqual(t.reveals(), []);
 });
 
-const near1 = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-9, (msg || '') + ' ' + a + ' !~ ' + b);
 const hideEntry = (author, turn = 6) => ({ ...E(author, 'Bob hid their hand: Pyke, Returned, Stupefy.', turn), actionType: 'set_hand_reveal', actionKind: 'inspect' });
 const hideCommit = (author) => commit('set_hand_reveal', [hideEntry(author)]);
 
@@ -462,43 +461,6 @@ test('after a hide: a known card that appears at its destination leaves the list
   assert.equal(t.knownHand().faceDown, true);
 });
 
-test('presence: anonymous removals make the known cards less likely to be there, draws do not bring them back', () => {
-  seq = 0;
-  const t = createTracker(ME);
-  const ins = (zone, card) => ({ op: 'zone_insert', playerId: OP, zone, cards: [card] });
-  const names = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
-  const real = names.map((n, i) => shown('r' + i, n, 'OGN-' + i));
-  t.commit(commit('set_hand_reveal', [revealEntry(OP)], real.map((c) => ins('hand', c))));
-  t.commit(commit('set_hand_reveal', [{ ...E(OP, 'Bob hid their hand: ' + names.join(', ') + '.', 6), actionType: 'set_hand_reveal', actionKind: 'inspect' }],
-    [{ op: 'zone_remove', playerId: OP, zone: 'hand', cardIds: real.map((c) => c.id) }, ...names.map((_, i) => ins('hand', { id: 'hand:' + i, isPlaceholder: true }))]));
-  assert.equal(t.knownHand().presence, 1);
-  assert.equal(t.knownHand().handSize, 7, 'the hide put seven placeholders back');
-  const recycle = (i) => commit('send_to_deck', [E(OP, 'Bob moved a card into deck (bottom).', 7)], [ins('deck', { id: 'deck:' + i, isPlaceholder: true }), { op: 'zone_remove', playerId: OP, zone: 'hand', cardIds: ['hand:0'] }]);
-  const draw = () => commit('draw', [E(OP, 'Bob drew 1 card.', 7)], [ins('hand', { id: 'hand:9', isPlaceholder: true })]);
-  t.commit(recycle(1));
-  near1(t.knownHand().presence, 6 / 7);
-  assert.equal(t.knownHand().handSize, 6);
-  for (let i = 2; i <= 5; i++) t.commit(recycle(i));
-  near1(t.knownHand().presence, 2 / 7, 'five anonymous removals from a hand of seven');
-  for (let i = 0; i < 5; i++) t.commit(draw());
-  near1(t.knownHand().presence, 2 / 7, 'new unknown cards do not make the old known ones likelier');
-  assert.equal(t.knownHand().handSize, 7, 'the hand is back to seven cards');
-  assert.equal(t.knownHand().cards.length, 7, 'nothing was identified, so nothing is removed from the list');
-  // an identified removal does not lower it: the known card that left is simply gone
-  seq = 0;
-  const u = createTracker(ME);
-  u.commit(commit('set_hand_reveal', [revealEntry(OP)], real.map((c) => ins('hand', c))));
-  u.commit(commit('set_hand_reveal', [{ ...E(OP, 'Bob hid their hand: ' + names.join(', ') + '.', 6), actionType: 'set_hand_reveal', actionKind: 'inspect' }],
-    [{ op: 'zone_remove', playerId: OP, zone: 'hand', cardIds: real.map((c) => c.id) }, ...names.map((_, i) => ins('hand', { id: 'hand:' + i, isPlaceholder: true }))]));
-  u.commit(commit('move_cards_to_trash_batch', [E(OP, 'Bob moved C from hand to trash.', 7)], [{ op: 'zone_remove', playerId: OP, zone: 'hand', cardIds: ['hand:3'] }, ins('trash', { id: 'r2', name: 'C', isPlaceholder: false })]));
-  assert.equal(u.knownHand().presence, 1);
-  assert.equal(u.knownHand().handSize, 6);
-  assert.equal(u.knownHand().cards.length, 6);
-  // revealing again starts over
-  u.commit(revealCommit(OP, [shown('x', 'Z', 'OGN-9')]));
-  assert.equal(u.knownHand().presence, 1);
-});
-
 test('hide: the card swaps a hide commit carries are not cards leaving his hand', () => {
   // Live capture: the hide committed removals of the very cards the reveal had shown (the site swaps them for hidden ones).
   // Counting those as cards leaving his hand emptied the overlay the moment he hid it.
@@ -551,9 +513,8 @@ test('leaving his hand: a card moved out of it by id (discard, sabotage) is remo
   assert.deepEqual(t.knownHand().cards.map((c) => c[2]), ['a', 'c'], 'exactly the copy that moved');
   // someone else's hand, or a card we never saw, changes nothing
   assert.equal(t.commit(leaves(ME, 'a')), false, 'my own hand is not his');
-  t.commit(leaves(OP, 'zzz')); // a card we never saw leaves his hand: no known card is removed, but each is a little less likely to be there
+  assert.equal(t.commit(leaves(OP, 'zzz')), false, 'an unknown card id');
   assert.equal(t.knownHand().cards.length, 2);
-  assert.ok(t.knownHand().presence < 1);
 });
 
 test('leaving his hand: a card removed by id is not removed a second time by the log line about the same play', () => {
@@ -682,7 +643,7 @@ test('hook: emits first-player from patches; spectators record nothing; no emit 
     { op: 'zone_replace', playerId: 'plr_op', zone: 'hand', cards: [{ id: 'k1', name: 'Pyke, Returned', cardCode: 'OGN-1', isPlaceholder: false, revealedToOpponent: true, ownerPlayerId: 'plr_op' }] },
     { op: 'log_insert', entries: [{ id: 'l1', text: 'Carol revealed their hand: Pyke, Returned.', authorPlayerId: 'plr_op', actionType: 'set_hand_reveal', turnNumber: 3 }] }] } });
   assert.equal(plays().length, before + 1);
-  assert.deepEqual(JSON.parse(JSON.stringify(plays()[before].payload.known)), { turn: 3, cards: [['OGN-1', 'Pyke, Returned', 'k1']], played: [], hiddenPlays: 0, faceDown: false, handSize: null, presence: 1 });
+  assert.deepEqual(JSON.parse(JSON.stringify(plays()[before].payload.known)), { turn: 3, cards: [['OGN-1', 'Pyke, Returned', 'k1']], played: [], hiddenPlays: 0, faceDown: false });
   ws.emit({ type: 'authoritative_patch_commit', sequence: 91, action: { type: 'draw_cards' }, patch: { operations: [{ op: 'log_insert', entries: [{ id: 'l2', text: 'Carol drew 1 card.', authorPlayerId: 'plr_op', turnNumber: 4 }] }] } });
   assert.equal(plays().length, before + 1, 'nothing changed about the known hand');
   ws.emit({ type: 'authoritative_patch_commit', sequence: 92, action: { type: 'move_card' }, patch: { operations: [{ op: 'log_insert', entries: [{ id: 'l3', text: 'Carol played Pyke, Returned from hand to base.', authorPlayerId: 'plr_op', turnNumber: 4 }] }] } });

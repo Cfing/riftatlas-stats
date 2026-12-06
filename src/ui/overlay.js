@@ -9,7 +9,7 @@
  * Known cards that cannot honestly sit on a slot are behind a small "Known, not shown" button under his floating energy / power
  * panel. Clicking it opens a list of them (clicking it again, or Escape, closes it), so the list may cover the board: the player
  * asked for it. They go there when he holds fewer cards than we know of (a card recycled into his deck is not identified by the
- * game), or all of them when so many cards left anonymously that they are probably gone (known.presence). The list is plain text
+ * game). A card that fits on a slot always stays on it: the extension never decides on its own that a card left. The list is plain text
  * in the page's own style; hovering a name shows the card. Remove an entry with its button once you know what left.
  * Every size is relative (the site's own scale variables, rem, vh/vw) so it follows the window; no pixel constants.
  *
@@ -45,23 +45,17 @@
   }
 
   /**
-   * The slots, plus the known cards that are not shown on them, as a list.
-   *  - He holds `down` face-down cards; if we know of more than that, at least (known - down) of the known cards have left
-   *    without the game saying which, so the cards beyond the slots are listed ('surplus').
-   *  - known.presence is the chance that each known card is still in his hand (anonymous removals lower it, see plays.js). At or
-   *    below one half they are more likely gone than not, so none of them may sit on a slot as if it were there: all are listed
-   *    ('unlikely'). Interchangeable cards cannot be ranked, so it is all or none.
-   * With no face-down cards at all there is no hand to compare with and nothing is listed.
-   * Returns { plan, extra: [{ code, name }], reason: 'surplus' | 'unlikely' | null, inHand }.
+   * The slots, plus the known cards that do not fit on them, as a list. He holds `down` face-down cards; if we know of more than
+   * that, at least (known - down) of the known cards have left without the game saying which (a card recycled into his deck is not
+   * identified), so the cards beyond the slots are listed. Every card that fits stays on its slot. With no face-down cards at all
+   * there is no hand to compare with and nothing is listed.
+   * Returns { plan, extra: [{ code, name }], inHand }.
    */
   function arrange(known, slots) {
     const down = slots.filter((s) => s.faceDown).length;
     const cards = known && known.faceDown === true && Array.isArray(known.cards) ? known.cards : [];
-    const presence = known && typeof known.presence === 'number' ? known.presence : 1;
-    const all = cards.map((c) => ({ code: c[0], name: c[1] }));
-    if (down > 0 && cards.length && presence <= 0.5) return { plan: slots.map(() => null), extra: all, reason: 'unlikely', inHand: down };
-    const extra = down > 0 ? all.slice(down) : [];
-    return { plan: plan(known, slots), extra, reason: extra.length ? 'surplus' : null, inHand: down };
+    const extra = down > 0 ? cards.slice(down).map((c) => ({ code: c[0], name: c[1] })) : [];
+    return { plan: plan(known, slots), extra, inHand: down };
   }
 
   /** The known hand without the cards the user dismissed (name -> how many copies), keeping the original order. */
@@ -297,9 +291,7 @@
         (doc.body || doc.documentElement).appendChild(chip);
       }
       chip.setAttribute('aria-expanded', listOpen ? 'true' : 'false');
-      chip.title = view.reason === 'unlikely'
-        ? 'Cards left his hand without being shown and new ones came in, so these known cards are more likely gone than not. Click to ' + (listOpen ? 'close' : 'open') + ' the list.'
-        : 'He holds fewer cards than were known, so at least ' + extra.length + ' of the known cards have left his hand. Click to ' + (listOpen ? 'close' : 'open') + ' the list.';
+      chip.title = 'He holds fewer cards than were known, so at least ' + extra.length + ' of the known cards have left his hand. Click to ' + (listOpen ? 'close' : 'open') + ' the list.';
       const label = 'Known, not shown';
       if (chip.dataset.label !== label + extra.length) {
         chip.dataset.label = label + extra.length;
@@ -314,7 +306,7 @@
         follow(anchor);
         return;
       }
-      const key = view.reason + '#' + view.inHand + '#' + extra.map((c) => c.name + '|' + (c.code || '')).join(';');
+      const key = view.inHand + '#' + extra.map((c) => c.name + '|' + (c.code || '')).join(';');
       if (list && list.dataset.key === key) { place(chip, list, anchor); follow(anchor); return; }
       const scroll = list ? (list.querySelector('.ra-items') || {}).scrollTop || 0 : 0; // a removal keeps the place in the list
       if (list) list.remove();
@@ -335,9 +327,7 @@
       list.appendChild(head);
       const sub = doc.createElement('div');
       sub.className = 'ra-sub';
-      sub.textContent = view.reason === 'unlikely'
-        ? 'Probably no longer in his hand: cards left without being shown and new ones came in. Hover a name to see the card, press the cross when you know it is gone.'
-        : view.inHand + ' in his hand, ' + (view.inHand + extra.length) + ' known. Hover a name to see the card, press the cross when you know it is gone.';
+      sub.textContent = view.inHand + ' in his hand, ' + (view.inHand + extra.length) + ' known. Hover a name to see the card, press the cross when you know it is gone.';
       list.appendChild(sub);
       const items = doc.createElement('div');
       items.className = 'ra-items';
